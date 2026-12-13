@@ -25,6 +25,7 @@ function createLampSystem() {
   const shared = new Map();
   let lamps = [];
   let pool = [];
+  let glowShown = true;
 
   function get(color) {
     let s = shared.get(color);
@@ -42,7 +43,7 @@ function createLampSystem() {
 
   return {
     headMat: (color) => get(color).head,
-    reset() { lamps = []; pool = []; },
+    reset() { lamps = []; pool = []; glowShown = true; },
     /** Adds a lamp at local (x,y,z) of `parent`. Returns the lamp's world position. */
     add(parent, x, y, z, color, o = {}) {
       const { headSize = .13, glowSize = 2.6, poolSize = 3.4, ground = .67, head = true, light = true } = o;
@@ -52,7 +53,7 @@ function createLampSystem() {
       const p = new THREE.Mesh(planeGeo, s.pool); p.rotation.x = -Math.PI / 2; p.scale.set(poolSize, poolSize, 1); p.position.set(x, ground, z); p.renderOrder = 2; parent.add(p);
       parent.updateWorldMatrix(true, false);
       const pos = parent.localToWorld(new THREE.Vector3(x, y, z));
-      lamps.push({ pos, color: new THREE.Color(color), light });
+      lamps.push({ pos, color: new THREE.Color(color), light, glow: [sp, p] });
       return pos;
     },
     initLights(scene, count) {
@@ -64,6 +65,9 @@ function createLampSystem() {
     count: () => lamps.length,
     /** on: 0 (day) to 1 (night). */
     update(on, playerPos, time) {
+      // In daylight the halos and light pools are fully transparent. Hide them so the GPU skips ~130 draw calls.
+      const show = on > .004;
+      if (show !== glowShown) { glowShown = show; for (const l of lamps) for (const o of l.glow) o.visible = show; }
       const flick = 1 + Math.sin(time * 7.3) * .015;
       for (const s of shared.values()) {
         s.head.emissiveIntensity = lerp(.08, 2.4, on);

@@ -1,3 +1,24 @@
+# Changelog v2.5 (weather from the Code Frames skill, bug fixes, tooling)
+
+## New: weather (press R or the umbrella button)
+- Clear, drizzle, rain, storm and mist. The choice is remembered. Built from the Code Frames rain and weather guides, ported to Three.js (the original engines render video with Remotion and are not used at runtime).
+- Rain is a volume in three depth bands: a fine veil, thin mid streaks and a few soft streaks at the lens. Drops are stateless and computed on the GPU from time, so there is no per frame CPU cost.
+- Ripples spread on the pond and the stream, the ground gets darker and glossier, trees, grass and reeds bend harder in gusts, lamps light up in a dark storm.
+- Moods morph: the sky darkens first, rain starts once it is dark and stops first when it clears. Storms add lightning: two short pulses and one dim afterflash, lighting only faces that look at the bolt. Lightning is off with reduced motion.
+- Logic lives in `src/weather-core.js` (tested in Node), rendering in `src/weather.js`.
+
+## Fixes
+- Touch controls (joystick, Jump, Explore, View) now show on every touch device. Before, phones in landscape and tablets had no way to move.
+- Opening a dialog now releases the mouse in first person view. Before, the cursor stayed locked and the dialog could not be clicked.
+- Rock colliders were rotated the wrong way and did not match the rocks.
+- `test_ui.py` was broken (it failed on the `settings` import and used a stub world). Replaced by `tests/e2e_smoke.py`, which drives the real WebGL world.
+- Social preview tags pointed to a hard coded repository name. They now use `SITE_URL`, which the GitHub workflow sets from the real repository. Without it the canonical tag is removed.
+- Lamp halos and light pools are hidden in daylight (about 130 fewer draw calls per frame).
+- HUD text is only written when it changes, instead of every frame.
+- Three.js is split into its own cached chunk, so the build warning is gone and the app code is 131 kB.
+- CI uses `npm ci` (lockfile included) and runs the tests before building. `package.json` declares the Node version and the right version number.
+- Accessibility: the game container has a proper role, canvas has `touch-action: none`, Twitter card has a description.
+
 # Changelog v2.4 (realistic nature pass, from your reference photos)
 
 - Water: clear turquoise stream with a pebble bed, white riffles and sparkle; calm pond water with lily pads and pink lotus flowers.

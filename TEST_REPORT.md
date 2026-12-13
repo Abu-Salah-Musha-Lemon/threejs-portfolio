@@ -1,3 +1,10 @@
+# LEMONVERSE test report · v2.5 · December 13, 2026
+
+- `npm test` (collision, terrain, weather) and `npm run build` pass. Build output: app 131 kB, three.js 537 kB in its own chunk.
+- Real Chromium with software WebGL: no JavaScript errors. Checked: start, jump, camera cycle, day and night, all four chapters through the map, weather presets (rain, storm, mist) and the R key. Rain streaks confirmed in a screenshot after fixing a culling bug found during this test.
+- Scene cost measured before this release: about 1,500 draw calls and 358,000 triangles per frame (shadow pass included). Lamp halos are now hidden by day, which removes about 130 calls.
+- Not tested: real GPU frame rate, real phones (touch layout changes are CSS only), Safari and Firefox, lightning appearance in motion, GitHub Pages deployment. If a phone stutters, lower `n` in `createWeather` (`src/weather.js`), the counts in `src/animals.js` or `src/nature.js`.
+
 # LEMONVERSE test report · v2.4 · October 28, 2026
 
 - `npm test` and `npm run build` pass.

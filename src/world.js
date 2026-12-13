@@ -13,6 +13,7 @@ import { createHero, animateHero } from './hero.js';
 import { buildTerrain, groundHeight, terrainBlocked, TOWER_SITES } from './terrain.js';
 import { buildAnimals } from './animals.js';
 import { buildPond } from './pond.js';
+import { createWeather } from './weather.js';
 const colliders = [];
 const REDUCED_MOTION = typeof matchMedia==='function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -77,7 +78,7 @@ function createIsland(world){
   ring(island,37.1,.045,0,-3.28,0,glowMat(0x3cc7db,.75));
   const water=mesh(world,new THREE.CircleGeometry(135,128),new THREE.MeshPhysicalMaterial({color:0x0a2231,roughness:.23,metalness:.67,transparent:true,opacity:.82,clearcoat:.9}),0,-4.11,0,false);water.rotation.x=-Math.PI/2;
   for(let i=0;i<36;i++){const a=i/36*TAU;const x=Math.cos(a)*36.6,z=Math.sin(a)*36.6;const p=mesh(world,new THREE.DodecahedronGeometry(.65+(i%4)*.17,0),i%4?MT.stone:MT.slate,x,-.08,z,false);p.scale.set(1,.35,1);p.rotation.y=a;}
-  island.userData.water=water.material;
+  island.userData.water=water.material;island.userData.ground=grassTop;
   return island;
 }
 function buildWalk(world,zone){
@@ -331,6 +332,7 @@ export function createWorld(container,{onStationClick=()=>{}}={}){
   const pond=buildPond(world,{colliders,nature,mobile,reduced:REDUCED_MOTION});
   const animals=buildAnimals(world,{colliders,isFree,anchors:nature.anchors,forest:nature.forest,mobile,reduced:REDUCED_MOTION});
   const atmosphere=createAtmosphere(scene,{hemi:ambient,key:sun,rim:rimLight,waterMat:island.userData.water,renderer,reduced:REDUCED_MOTION});
+  const weather=createWeather(scene,{atmosphere,ground:island.userData.ground,renderer,mobile,reduced:REDUCED_MOTION});
   lamps.initLights(scene,mobile?4:7);
   const player=createHero(scene);
   const headlamp=new THREE.PointLight(0xffe0a6,0,10,2);headlamp.position.set(0,2.7,.5);player.pivot.add(headlamp);
@@ -371,13 +373,16 @@ export function createWorld(container,{onStationClick=()=>{}}={}){
     player.body.visible=m!=='first';player.shadow.visible=m!=='first';
     return mode;
   }
+  function setWeather(n,instant=false){return weather.set(n,instant);}
   function cycleCameraMode(){return setCameraMode({overview:'chase',chase:'first',first:'overview'}[mode]);}
   function addLook(dx,dy){if(mode==='overview')return;look.yaw-=dx;look.pitch=clamp(look.pitch-dy,-1.3,1.3);}
   function jump(){jumpBuf=.14;}
   function tick(dt,time,axes={x:0,y:0},sprint=false,paused=false){
     if(disposed)return {arrived:null};const d=clamp(dt,0,.05);
     atmosphere.update(d,time);const on=atmosphere.on;
-    lamps.update(on,player.pivot.position,time);nature.update(time,on);terrain.update(time,on,camera.position,scene.fog.color);
+    weather.update(d,time,player.pivot.position,camera,on<.55);
+    const gust=weather.gust();
+    lamps.update(Math.max(on,atmosphere.storm*.7),player.pivot.position,time);nature.update(time,on,gust);terrain.update(time,on,camera.position,scene.fog.color);
     pond.update(time,d,on,camera.position,scene.fog.color);
     animals.update(time,d,on,player.pivot.position);
     headlamp.intensity=lerp(headlamp.intensity,5*on,Math.min(1,d*4));
@@ -435,5 +440,5 @@ export function createWorld(container,{onStationClick=()=>{}}={}){
     if(!skipRender)renderer.render(scene,camera);return {arrived};
   }
   function dispose(){disposed=true;window.removeEventListener('resize',resize);renderer.domElement.removeEventListener('pointerdown',pointerDownFn);renderer.domElement.removeEventListener('pointerup',pointerUpFn);renderer.domElement.removeEventListener('wheel',wheel);const geos=new Set(),materials=new Set(),textures=new Set();scene.traverse(o=>{if(o.geometry)geos.add(o.geometry);if(o.material)(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>materials.add(m));});roundedCache.forEach(g=>geos.add(g));materials.forEach(m=>{if(m.map)textures.add(m.map);m.dispose();});textures.forEach(t=>t.dispose());geos.forEach(g=>g.dispose());glowTexture.dispose();renderer.dispose();renderer.domElement.remove();}
-  return {tick,getPosition,distanceToZone,closestZone,warpTo,goTo,setPlaying,setClickEnabled,toggleDaylight,setDaylight,isDaylight,setCameraMode,cycleCameraMode,getCameraMode:()=>mode,addLook,jump,isAirborne:()=>!grounded,canvas:renderer.domElement,dispose,renderer,debug:{colliders,lampCount:()=>lamps.count(),trees:nature.treeCount,groves:nature.groveCount,animals:animals.counts,teleport:(x,z)=>{y=0;vy=0;grounded=true;player.pivot.position.set(x,0,z);},moveTo,getY:()=>y,groundHeight,setLook:(yw,pt)=>{look.yaw=yw;look.pitch=pt;},fastForward:(sec,t0=0)=>{skipRender=true;for(let i=0;i<sec*20;i++)tick(.05,t0+i*.05,{x:0,y:0},false,false);skipRender=false;}}};
+  return {tick,getPosition,distanceToZone,closestZone,warpTo,goTo,setPlaying,setClickEnabled,toggleDaylight,setDaylight,isDaylight,setWeather,cycleWeather:()=>weather.cycle(),getWeather:()=>weather.get(),weatherLabel:()=>weather.label(),setCameraMode,cycleCameraMode,getCameraMode:()=>mode,addLook,jump,isAirborne:()=>!grounded,canvas:renderer.domElement,dispose,renderer,debug:{scene,weather,colliders,lampCount:()=>lamps.count(),trees:nature.treeCount,groves:nature.groveCount,animals:animals.counts,teleport:(x,z)=>{y=0;vy=0;grounded=true;player.pivot.position.set(x,0,z);},moveTo,getY:()=>y,groundHeight,setLook:(yw,pt)=>{look.yaw=yw;look.pitch=pt;},fastForward:(sec,t0=0)=>{skipRender=true;for(let i=0;i<sec*20;i++)tick(.05,t0+i*.05,{x:0,y:0},false,false);skipRender=false;}}};
 }

@@ -221,7 +221,7 @@ export function buildNature(parent, { isFree, colliders, mobile = false, reduced
       const sx = .7 + rnd() * .7, sz = .7 + rnd() * .6, sh = .5 + rnd() * .4, rot = rnd() * TAU, grey = new THREE.Color().setHSL(.6, .1, .22 + rnd() * .08);
       const m = new THREE.Mesh(blob(.8, { rough: .42, seed: rnd() * 9, color: grey, detail: 1 }), rockMat);
       m.position.set(x, GROUND + .16, z); m.scale.set(sx, sh, sz); m.rotation.y = rot; m.castShadow = shadows; group.add(m);
-      placed.push({ x, z }); colliders.push({ t: 'b', x, z, hw: .62 * sx, hd: .62 * sz, rot }); made++;
+      placed.push({ x, z }); colliders.push({ t: 'b', x, z, hw: .62 * sx, hd: .62 * sz, rot: -rot }); made++; // Three's rotation.y turns local x toward (cos, -sin), collision.js toward (cos, sin)
     }
   });
 
@@ -273,12 +273,13 @@ export function buildNature(parent, { isFree, colliders, mobile = false, reduced
   const flyMat = new THREE.PointsMaterial({ map: getGlowTexture(), color: 0xd9ff7a, size: .55, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
   const flies = new THREE.Points(flyGeo, flyMat); flies.frustumCulled = false; group.add(flies);
 
-  function update(time, on) {
+  function update(time, on, gust = 0) {
     wind.userData.setTime(reduced ? 0 : time);
     shaftMat.opacity = (1 - on) * (.16 + (reduced ? 0 : Math.sin(time * .4) * .03));
     flyMat.opacity = on * .9;
     if (reduced) { for (let i = 0; i < flyCount; i++) { const b = flyBase[i]; flyPos.set([b.x, b.y, b.z], i * 3); } flyGeo.attributes.position.needsUpdate = true; return; }
-    for (const t of trees) { t.g.rotation.z = Math.sin(time * .9 + t.phase) * t.amp; t.g.rotation.x = Math.sin(time * .7 + t.phase * 1.3) * t.amp * .7; }
+    const sway = 1 + gust * 3.2; // gusts bend the trees harder
+    for (const t of trees) { t.g.rotation.z = Math.sin(time * .9 + t.phase) * t.amp * sway; t.g.rotation.x = Math.sin(time * .7 + t.phase * 1.3) * t.amp * .7 * sway; }
     if (on > .02) {
       for (let i = 0; i < flyCount; i++) {
         const b = flyBase[i];
