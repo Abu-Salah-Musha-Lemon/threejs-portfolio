@@ -14,3 +14,11 @@ This is a real-time game-oriented height-field simulation, not a full Navier–S
 ## GPU support and fallback
 
 The GPU simulation requires WebGL2 and `EXT_color_buffer_float`. Both render-target framebuffers are checked before enabling the simulation. If initialization or a later render step fails, the pond uses the visual fallback. `WaterSimulation.getDiagnostics()` reports support, reason, resolution and queue sizes.
+
+## Stream and waterfall effects
+
+- `StreamFlow.js`: pure, deterministic helpers for bounded stream-current vectors and ballistic waterfall spray particles.
+- `water.js`: the non-calm stream shader uses directional flow uniforms and restrained moving micro-foam streaks; the calm pond shader path is unchanged.
+- `terrain.js`: a bounded point-spray emitter is placed at the waterfall impact zone (64 desktop / 24 mobile) and respects reduced-motion settings.
+
+These effects are a lightweight visual/current foundation. They do not yet add a second GPU height-field solver to the stream.

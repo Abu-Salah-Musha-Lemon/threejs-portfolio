@@ -8,12 +8,12 @@ import { zones, settings } from './content.js';
 import { lamps } from './lamps.js';
 import { buildNature } from './nature.js';
 import { createAtmosphere } from './atmosphere.js';
-import { resolve, avoid } from './collision.js';
+import { resolve, avoid, getCollisionQueryHeight } from './collision.js';
 import { createHero, animateHero } from './hero.js';
 import { buildTerrain, groundHeight, terrainBlocked, TOWER_SITES } from './terrain.js';
 import { buildAnimals } from './animals.js';
 import { buildPond } from './pond.js';
-import { shouldTriggerWaterEntry } from './water/PondInteraction.js';
+import { shouldTriggerWaterEntry, waterEntrySubmergeOffset } from './water/PondInteraction.js';
 import { createWeather } from './weather.js';
 const colliders = [];
 const REDUCED_MOTION = typeof matchMedia==='function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -341,7 +341,9 @@ export function createWorld(container,{onStationClick=()=>{}}={}){
   let playing=false,zoom=1,stuck=0,autopilot=null,disposed=false,clickEnabled=true,pointerDown=null;
   let skipRender=false,mode='overview',y=0,vy=0,grounded=true,jumpBuf=0,baseFov=44;
   let waterRecoveryTimer=0,waterEntryCooldown=0;
-  const WATER_RECOVERY_DURATION=.68;
+  const WATER_RECOVERY_DURATION=1.35;
+  const WATER_SUBMERGE_DEPTH=3.45;
+  const WATER_SINK_FRACTION=.32;
   const lastSafePosition=new V3(player.pivot.position.x,0,player.pivot.position.z);
   const look={yaw:0,pitch:0};const wdir=new THREE.Vector2();
   function pointerDownFn(e){pointerDown={x:e.clientX,y:e.clientY};}
@@ -359,7 +361,7 @@ export function createWorld(container,{onStationClick=()=>{}}={}){
   renderer.domElement.addEventListener('wheel',wheel,{passive:true});
   const BOUND=37,GRAV=27,JUMP_V=9.4;
   const bound=(x,z)=>{const d=Math.hypot(x,z);return d>BOUND?[x*BOUND/d,z*BOUND/d]:[x,z];};
-  function moveTo(x,z){let [bx,bz]=bound(x,z);const r=resolve(bx,bz,colliders,.46,y);[bx,bz]=bound(r.x,r.z);player.pivot.position.x=bx;player.pivot.position.z=bz;}
+  function moveTo(x,z,collisionY=y){let [bx,bz]=bound(x,z);const r=resolve(bx,bz,colliders,.46,collisionY);[bx,bz]=bound(r.x,r.z);player.pivot.position.x=bx;player.pivot.position.z=bz;}
   function getPosition(){return player.pivot.position;}
   function distanceToZone(id){const z=zones.find(s=>s.id===id);return z?Math.hypot(player.pivot.position.x-z.x,player.pivot.position.z-z.z):Infinity;}
   function closestZone(){let zone=null,distance=Infinity;for(const z of zones){const d=distanceToZone(z.id);if(d<distance){zone=z;distance=d;}}return {zone,distance};}
@@ -391,7 +393,8 @@ export function createWorld(container,{onStationClick=()=>{}}={}){
     if(waterRecoveryTimer>0){
       waterRecoveryTimer=Math.max(0,waterRecoveryTimer-d);
       const recoveryT=1-waterRecoveryTimer/WATER_RECOVERY_DURATION;
-      y=-.045-Math.sin(Math.PI*clamp(recoveryT,0,1))*.085;
+      // Sink the full character below the water surface, hold briefly, then recover to shore.
+      y=waterEntrySubmergeOffset(recoveryT,WATER_SUBMERGE_DEPTH,WATER_SINK_FRACTION);
       player.pivot.position.y=y;grounded=false;vy=-.25;jumpBuf=0;
       if(waterRecoveryTimer<=0){
         moveTo(lastSafePosition.x,lastSafePosition.z);
@@ -402,7 +405,7 @@ export function createWorld(container,{onStationClick=()=>{}}={}){
     weather.update(d,time,player.pivot.position,camera,on<.55);
     const gust=weather.gust();
     const weatherState=weather.state();
-    lamps.update(Math.max(on,atmosphere.storm*.7),player.pivot.position,time);nature.update(time,on,gust);terrain.update(time,on,camera.position,scene.fog.color);
+    lamps.update(Math.max(on,atmosphere.storm*.7),player.pivot.position,time);nature.update(time,on,gust);terrain.update(time,on,camera.position,scene.fog.color,gust);
     animals.update(time,d,on,player.pivot.position);
     headlamp.intensity=lerp(headlamp.intensity,5*on,Math.min(1,d*4));
     if(!REDUCED_MOTION)animated.forEach(a=>a.tick(time,d));
@@ -426,7 +429,10 @@ export function createWorld(container,{onStationClick=()=>{}}={}){
       if(jumpBuf>0&&grounded){vy=JUMP_V;grounded=false;jumpBuf=0;}
       if(moving){
         const speed=sprint?11:7.1,bx=player.pivot.position.x,bz=player.pivot.position.z;
-        moveTo(bx+wdir.x*speed*d,bz+wdir.y*speed*d);
+        // Keep water barriers passable for the entire airborne arc, not just ascent.
+        // Otherwise the player is pushed back toward shore while descending.
+        const collisionY = getCollisionQueryHeight(y, grounded);
+        moveTo(bx+wdir.x*speed*d,bz+wdir.y*speed*d,collisionY);
         if(autopilot){stuck=Math.hypot(player.pivot.position.x-bx,player.pivot.position.z-bz)<speed*d*.25?stuck+d:0;if(stuck>.8){autopilot=null;stuck=0;}}
         if(mode!=='first'){let delta=Math.atan2(wdir.x,wdir.y)-player.body.rotation.y;while(delta>Math.PI)delta-=TAU;while(delta<-Math.PI)delta+=TAU;player.body.rotation.y+=delta*Math.min(1,d*14);}
       }
@@ -446,17 +452,18 @@ export function createWorld(container,{onStationClick=()=>{}}={}){
       pond.triggerSplash(playerX,playerZ,clamp(.35+landingImpactSpeed*.12,.55,1.35));
       waterRecoveryTimer=WATER_RECOVERY_DURATION;
       waterEntryCooldown=1.35;
-      grounded=false;vy=-.25;y=-.045;player.pivot.position.y=y;
+      grounded=false;vy=-.25;y=0;player.pivot.position.y=y;
     }
 
     const gy2=groundHeight(player.pivot.position.x,player.pivot.position.z);
-    player.shadow.position.y=(gy2-y)+.015;const sk=clamp(1-(y-gy2)*.22,.45,1);player.shadow.scale.set(sk,sk,1);
+    player.shadow.position.y=(gy2-y)+.015;player.shadow.visible=mode!=='first'&&waterRecoveryTimer<=0;const sk=clamp(1-(y-gy2)*.22,.45,1);player.shadow.scale.set(sk,sk,1);
     animateHero(player,{moving,sprint,air:!grounded,vy,time,dt:d});
     const hp=player.pivot.position;
     const fovT=mode==='first'?(window.innerWidth<700?78:72):mode==='chase'?(window.innerWidth<700?62:54):baseFov;
     if(Math.abs(camera.fov-fovT)>.05){camera.fov=lerp(camera.fov,fovT,Math.min(1,d*6));camera.updateProjectionMatrix();}
     if(playing&&mode==='first'){
-      camera.position.set(hp.x,hp.y+2.05+(moving&&grounded?Math.sin(time*11)*.035:0),hp.z);
+      const firstPersonCameraY = waterRecoveryTimer > 0 ? Math.max(hp.y + 2.05, .25) : hp.y + 2.05;
+      camera.position.set(hp.x,firstPersonCameraY+(moving&&grounded?Math.sin(time*11)*.035:0),hp.z);
       camera.rotation.order='YXZ';camera.rotation.set(look.pitch,look.yaw,0);cameraLook.copy(camera.position);
     }else if(playing&&mode==='chase'){
       const dist=(window.innerWidth<700?6.4:7.6)*clamp(zoom,.8,1.3),e=clamp(.3-look.pitch,.03,1.25);

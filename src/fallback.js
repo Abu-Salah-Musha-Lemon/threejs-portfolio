@@ -3,6 +3,20 @@
  * cannot be loaded (missing package, WebGL context failure, offline CDN etc.).
  * It intentionally does not depend on any imports or 3D APIs.
  */
+function exposeStartupError(message) {
+  const detail = document.getElementById('fallback-error');
+  if (detail && message) { detail.hidden = false; detail.textContent = String(message).slice(0, 1200); }
+}
+window.addEventListener('error', (event) => {
+  if (event?.message) exposeStartupError(event.message);
+});
+window.addEventListener('unhandledrejection', (event) => {
+  const reason = event?.reason;
+  exposeStartupError(reason?.stack || reason?.message || reason || 'Unhandled promise rejection');
+});
+const mainModule = document.querySelector('script[type="module"][src*="main.js"]');
+mainModule?.addEventListener('error', () => exposeStartupError('The main JavaScript module or one of its imports failed to load. Check the browser Console and Network tabs for the exact failed request.'));
+
 window.setTimeout(() => {
   if (window.__devverseReady) return;
 
