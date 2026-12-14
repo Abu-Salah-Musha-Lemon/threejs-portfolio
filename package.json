@@ -3,12 +3,12 @@
   "version": "2.5.0",
   "private": true,
   "type": "module",
-  "description": "LEMONVERSE — a playable Three.js portfolio for Abu Salah Musha Lemon.",
+  "description": "LEMONVERSE \u2014 a playable Three.js portfolio for Abu Salah Musha Lemon.",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "vite build",
     "preview": "vite preview --host 0.0.0.0",
-    "test": "node tests/collision.test.mjs && node tests/terrain.test.mjs && node tests/weather.test.mjs",
+    "test": "node tests/collision.test.mjs && node tests/terrain.test.mjs && node tests/weather.test.mjs && node tests/water-physics.test.mjs && node tests/pond-interaction.test.mjs && node tests/water-surface-events.test.mjs",
     "test:e2e": "python3 tests/e2e_smoke.py"
   },
   "dependencies": {

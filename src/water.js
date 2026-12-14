@@ -1,45 +1,130 @@
 import * as THREE from 'three';
 
-const VS = `varying vec2 vUv;varying vec3 vWorld;
-void main(){vUv=uv;vec4 w=modelMatrix*vec4(position,1.);vWorld=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`;
+const EMPTY_WAVE_TEXTURE = (() => {
+  const texture = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1, THREE.RGBAFormat, THREE.UnsignedByteType);
+  texture.minFilter = THREE.NearestFilter;
+  texture.magFilter = THREE.NearestFilter;
+  texture.colorSpace = THREE.NoColorSpace;
+  texture.needsUpdate = true;
+  return texture;
+})();
 
-const FS = `varying vec2 vUv;varying vec3 vWorld;
-uniform float uTime;uniform float uDay;uniform float uCalm;uniform vec3 uSky;uniform vec3 uCam;
-float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
-float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y);}
-void main(){
-  float edge=uCalm>.5?vUv.x:abs(vUv.x-.5)*2.;      // 0 centre, 1 bank
-  float depth=1.-edge;
-  vec2 w=vWorld.xz;
-  vec2 flow=uCalm>.5?vec2(uTime*.03,uTime*.02):vec2(0.,0.);
-  vec2 p=uCalm>.5?w*1.3+flow:vec2(vUv.x*6.,vUv.y*1.1-uTime*.7);
-  float r1=noise(p*2.4+vec2(0.,uCalm>.5?uTime*.15:-uTime*.9));
-  float r2=noise(p*5.5-vec2(uTime*.3,uTime*.6*(1.-uCalm)));
-  float ripple=r1*.6+r2*.4;
-  // pebble bed seen through shallow water
-  float pb=noise(w*7.)*.6+noise(w*19.)*.4;
-  vec3 bed=mix(vec3(.47,.41,.30),vec3(.58,.58,.55),noise(w*3.))*(.55+.5*pb);
-  vec3 shallow=mix(vec3(.05,.20,.24),vec3(.22,.64,.66),uDay);
-  vec3 deep=mix(vec3(.02,.10,.16),vec3(.04,.34,.46),uDay);
-  vec3 body=mix(shallow,deep,smoothstep(.15,.95,depth));
-  float vis=smoothstep(.0,.6,depth)*.88+ripple*.06;       // how opaque the water body is over the bed
-  vec3 col=mix(bed*mix(.35,1.,uDay),body,clamp(.38+vis*.62,0.,1.));
-  // sky reflection (fresnel)
-  vec3 v=normalize(uCam-vWorld);
-  float fres=pow(1.-clamp(v.y,0.,1.),3.)*.75+.08;
-  col=mix(col,uSky*mix(.8,1.25,uDay),fres*.5);
-  // sun and moon glints
-  float g=pow(noise(p*16.+vec2(uTime*1.3,-uTime*.9)),10.);
-  col+=g*mix(vec3(.35,.45,.7),vec3(1.,.95,.8),uDay)*mix(.9,1.5,uDay);
-  // white water riffles (streams only), like the shallows in the reference
-  float zone=smoothstep(.4,.72,noise(vec2(vUv.y*.28,4.3)));
-  float rif=smoothstep(.66,.92,noise(vec2(vUv.x*9.,vUv.y*1.6-uTime*1.5))*1.2)*zone*(1.-uCalm);
-  col=mix(col,vec3(.92,.98,1.),rif*.7);
-  // shore foam
-  float foam=smoothstep(.8,1.,edge)*(.45+.55*noise(p*6.+uTime*.7));
-  col=mix(col,vec3(.9,.97,1.),foam*.55);
-  float a=mix(.62,.95,smoothstep(.0,.5,depth))*(1.-smoothstep(.93,1.,edge));
-  gl_FragColor=vec4(col,a);
+const VS = `
+varying vec2 vUv;
+varying vec3 vWorld;
+varying vec2 vWaveUv;
+uniform sampler2D uWaveMap;
+uniform vec2 uWaveCenter;
+uniform vec2 uWaveSize;
+uniform float uWaveEnabled;
+uniform float uWaveDisplacement;
+void main() {
+  vUv = uv;
+  vec4 worldPosition = modelMatrix * vec4(position, 1.0);
+  vWaveUv = (worldPosition.xz - uWaveCenter) / max(uWaveSize, vec2(0.001)) + 0.5;
+  vec2 sampleUv = clamp(vWaveUv, vec2(0.001), vec2(0.999));
+  float waveHeight = texture2D(uWaveMap, sampleUv).r * uWaveEnabled;
+  worldPosition.y += waveHeight * uWaveDisplacement;
+  vWorld = worldPosition.xyz;
+  gl_Position = projectionMatrix * viewMatrix * worldPosition;
+}`;
+
+const FS = `
+varying vec2 vUv;
+varying vec3 vWorld;
+varying vec2 vWaveUv;
+uniform float uTime;
+uniform float uDay;
+uniform float uCalm;
+uniform vec3 uSky;
+uniform vec3 uCam;
+uniform float uWind;
+uniform samplerCube uEnvMap;
+uniform float uEnvEnabled;
+uniform float uEnvStrength;
+uniform sampler2D uWaveMap;
+uniform vec2 uWaveTexel;
+uniform vec2 uWaveWorldTexel;
+uniform float uWaveEnabled;
+uniform float uWaveDisplacement;
+
+float hash(vec2 p) {
+  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+float noise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+    mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x),
+    f.y
+  );
+}
+
+void main() {
+  float edge = uCalm > 0.5 ? vUv.x : abs(vUv.x - 0.5) * 2.0;
+  float depth = 1.0 - edge;
+  vec2 worldXZ = vWorld.xz;
+  vec2 flow = uCalm > 0.5 ? vec2(uTime * 0.018, uTime * 0.012) : vec2(0.0, -uTime * 0.32);
+  vec2 patternUv = uCalm > 0.5 ? worldXZ * 0.72 + flow : vec2(vUv.x * 3.0, vUv.y * 0.8) + flow;
+
+  vec2 waveUv = clamp(vWaveUv, vec2(0.001), vec2(0.999));
+  float hL = texture2D(uWaveMap, clamp(waveUv - vec2(uWaveTexel.x, 0.0), vec2(0.001), vec2(0.999))).r;
+  float hR = texture2D(uWaveMap, clamp(waveUv + vec2(uWaveTexel.x, 0.0), vec2(0.001), vec2(0.999))).r;
+  float hD = texture2D(uWaveMap, clamp(waveUv - vec2(0.0, uWaveTexel.y), vec2(0.001), vec2(0.999))).r;
+  float hU = texture2D(uWaveMap, clamp(waveUv + vec2(0.0, uWaveTexel.y), vec2(0.001), vec2(0.999))).r;
+
+  // Derive the surface normal from the simulated height field in world units.
+  float slopeX = (hR - hL) / max(2.0 * uWaveWorldTexel.x, 0.001) * uWaveDisplacement;
+  float slopeZ = (hU - hD) / max(2.0 * uWaveWorldTexel.y, 0.001) * uWaveDisplacement;
+  vec3 simNormal = normalize(vec3(-slopeX * uWaveEnabled, 1.0, -slopeZ * uWaveEnabled));
+
+  // Three broad, low-amplitude wave bands avoid the old high-contrast speckled glitter.
+  float windAmount = clamp(uWind, 0.0, 1.8);
+  float phaseA = dot(worldXZ, vec2(0.78, 0.36)) * 1.85 + uTime * (0.42 + windAmount * 0.12);
+  float phaseB = dot(worldXZ, vec2(-0.24, 0.92)) * 2.35 - uTime * (0.30 + windAmount * 0.10);
+  float phaseC = dot(worldXZ, vec2(0.62, -0.74)) * 3.2 + uTime * 0.22;
+  float microSlopeX = cos(phaseA) * (0.020 + windAmount * 0.010) - sin(phaseB) * (0.014 + windAmount * 0.008) + cos(phaseC) * 0.008;
+  float microSlopeZ = cos(phaseB) * (0.018 + windAmount * 0.009) + sin(phaseA) * (0.012 + windAmount * 0.007) - sin(phaseC) * 0.007;
+  vec3 microNormal = normalize(vec3(-microSlopeX, 1.0, -microSlopeZ));
+  vec3 normal = normalize(vec3(simNormal.x + microNormal.x * 0.42, 1.0, simNormal.z + microNormal.z * 0.42));
+
+  float bedNoise = noise(worldXZ * 3.0) * 0.6 + noise(worldXZ * 8.0) * 0.4;
+  vec3 bed = mix(vec3(0.20, 0.22, 0.18), vec3(0.36, 0.34, 0.27), bedNoise);
+  vec3 shallow = mix(vec3(0.035, 0.13, 0.17), vec3(0.055, 0.30, 0.31), uDay);
+  vec3 deep = mix(vec3(0.012, 0.055, 0.085), vec3(0.018, 0.19, 0.25), uDay);
+  vec3 waterBody = mix(shallow, deep, smoothstep(0.12, 0.96, depth));
+  float transmission = smoothstep(0.02, 0.58, depth);
+  vec3 color = mix(bed * mix(0.24, 0.46, uDay), waterBody, 0.72 + transmission * 0.25);
+
+  vec3 viewDirection = normalize(uCam - vWorld);
+  float fresnel = pow(1.0 - clamp(dot(normal, viewDirection), 0.0, 1.0), 5.0);
+  vec3 reflectedSky = mix(uSky * 0.88, vec3(0.025, 0.075, 0.105), 0.12);
+  vec3 environmentReflection = reflectedSky;
+  if (uEnvEnabled > 0.5) {
+    vec3 reflectionDirection = reflect(-viewDirection, normal);
+    environmentReflection = textureCube(uEnvMap, reflectionDirection).rgb;
+  }
+  float reflectionWeight = clamp(0.13 + fresnel * 0.68, 0.0, 0.82) * uEnvStrength;
+  color = mix(color, environmentReflection, reflectionWeight);
+
+  // A restrained directional specular lobe replaces the previous white noise flecks.
+  vec3 lightDirection = normalize(vec3(-0.38, 0.84, 0.39));
+  vec3 halfDirection = normalize(lightDirection + viewDirection);
+  float specular = pow(max(dot(normal, halfDirection), 0.0), 58.0);
+  float broadSpecular = pow(max(dot(normal, halfDirection), 0.0), 13.0) * (0.055 + windAmount * 0.012);
+  float lightLevel = mix(0.20, 0.88, uDay);
+  color += vec3(0.66, 0.82, 0.92) * (specular * 0.34 + broadSpecular) * lightLevel;
+
+  // Keep shallow-water variation soft and continuous rather than pixel-like.
+  float softVariation = noise(patternUv * 2.2 + flow * 0.35);
+  color *= 0.985 + softVariation * 0.025;
+  float shoreFoam = smoothstep(0.90, 1.0, edge) * (0.12 + 0.10 * noise(patternUv * 3.0 + uTime * 0.18));
+  color = mix(color, vec3(0.72, 0.84, 0.84), shoreFoam * 0.34);
+
+  float alpha = mix(0.74, 0.96, smoothstep(0.0, 0.48, depth));
+  alpha *= 1.0 - smoothstep(0.965, 1.0, edge) * 0.45;
+  gl_FragColor = vec4(color, alpha);
 }`;
 
 const FALL_FS = `varying vec2 vUv;uniform float uTime;uniform float uDay;
@@ -56,17 +141,53 @@ void main(){
 
 export function makeWaterMaterial(calm = false) {
   return new THREE.ShaderMaterial({
-    vertexShader: VS, fragmentShader: FS, transparent: true, depthWrite: false, side: THREE.DoubleSide,
-    uniforms: { uTime: { value: 0 }, uDay: { value: 0 }, uCalm: { value: calm ? 1 : 0 }, uSky: { value: new THREE.Color(0x9fc4d8) }, uCam: { value: new THREE.Vector3(0, 40, 40) } },
+    vertexShader: VS,
+    fragmentShader: FS,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    uniforms: {
+      uTime: { value: 0 },
+      uDay: { value: 0 },
+      uCalm: { value: calm ? 1 : 0 },
+      uSky: { value: new THREE.Color(0x9fc4d8) },
+      uCam: { value: new THREE.Vector3(0, 40, 40) },
+      uWind: { value: 0.25 },
+      uEnvMap: { value: null },
+      uEnvEnabled: { value: 0 },
+      uEnvStrength: { value: 0.58 },
+      uWaveMap: { value: EMPTY_WAVE_TEXTURE },
+      uWaveCenter: { value: new THREE.Vector2() },
+      uWaveSize: { value: new THREE.Vector2(1, 1) },
+      uWaveTexel: { value: new THREE.Vector2(1 / 128, 1 / 128) },
+      uWaveWorldTexel: { value: new THREE.Vector2(1 / 128, 1 / 128) },
+      uWaveEnabled: { value: 0 },
+      uWaveDisplacement: { value: 0.42 },
+    },
   });
 }
+
 export function makeFallMaterial() {
-  return new THREE.ShaderMaterial({ vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: FALL_FS, transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uTime: { value: 0 }, uDay: { value: 0 } } });
+  return new THREE.ShaderMaterial({
+    vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader: FALL_FS,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    uniforms: { uTime: { value: 0 }, uDay: { value: 0 } },
+  });
 }
+
 /** Call once per frame for every water material. */
-export function updateWater(mats, time, day, camPos, sky, reduced) {
-  for (const m of mats) {
-    const u = m.uniforms; u.uTime.value = reduced ? 0 : time; u.uDay.value = day;
-    if (u.uCam) { u.uCam.value.copy(camPos); u.uSky.value.copy(sky); }
+export function updateWater(mats, time, day, camPos, sky, reduced, wind = 0.25) {
+  for (const material of mats) {
+    const uniforms = material.uniforms;
+    uniforms.uTime.value = reduced ? 0 : time;
+    uniforms.uDay.value = day;
+    if (uniforms.uWind) uniforms.uWind.value = wind;
+    if (uniforms.uCam) {
+      uniforms.uCam.value.copy(camPos);
+      uniforms.uSky.value.copy(sky);
+    }
   }
 }

@@ -1,3 +1,15 @@
+# Phase 2.1 — Pond Physics Polish (December 14, 2026)
+
+- Replaced dense noise glitter with restrained water specular/Fresnel shading and world-space height-field normals.
+- Coalesced nearby GPU water impulses and bounded the pending event queue.
+- Removed detached white swan/duck wake rings; their trailing movement now drives GPU wave impulses.
+- Reworked kingfisher splash with a subtle expanding ring and ballistic droplets.
+- Routed pond rain impacts through the pond wave simulation; decorative rain rings remain on the stream.
+- Added fallback ripple rings for devices without supported floating-point render targets.
+- Added player shoreline proximity ripples and water-entry splash/recovery to the last safe position.
+- Increased pond surface tessellation for smoother vertex displacement.
+- Added `tests/pond-interaction.test.mjs` for shoreline distance, event gating and impulse queue bounds.
+
 # Changelog v2.5 (weather from the Code Frames skill, bug fixes, tooling)
 
 ## New: weather (press R or the umbrella button)
@@ -118,3 +130,12 @@ New palette. Update `:root` in `src/style.css` to change it.
 ## Not changed
 - `test_ui.py` (mock world test) was not re-run after this pass.
 - The 3D geometry colors in `src/world.js` (trees, rocks, platforms) are unchanged except the night sky. Chapter colors now follow the new palette.
+
+# v2.6 · Advanced pond physics foundation
+
+- Added `src/water/WaterPhysics.js`: semi-implicit buoyancy, gravity, water drag and current/wind coupling for floating rigid-body approximations.
+- Added physically simulated floating leaf instances constrained to the irregular pond boundary.
+- Lily pads and lotus flowers now bob and tilt with a bounded low-frequency surface-motion proxy.
+- Swan and duck movement, duck dives, kingfisher water entry and sampled rain impacts enqueue localized impulses into the GPU pond wave field.
+- Weather state and gust strength are passed from the world update loop into pond physics.
+- Added `tests/water-physics.test.mjs` to verify floating equilibrium, sinking, drag response and bounded surface motion.

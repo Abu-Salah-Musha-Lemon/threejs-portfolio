@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { POND, STREAM_SAMPLES, STREAM_WIDTH } from './terrain.js';
+import { STREAM_SAMPLES, STREAM_WIDTH } from './terrain.js';
 import { windGust } from './plants.js';
 import { WEATHERS, makeState, morph, gustEnvelope, lightningAt, activeStrike, hash, isWeather, nextWeather } from './weather-core.js';
 
@@ -89,10 +89,10 @@ export function createWeather(scene, { atmosphere, ground, renderer, mobile = fa
   ];
   bands.forEach(b => scene.add(b.mesh));
 
-  // Ripples where rain lands on the pond and the stream. Rings spread and fade; the count follows the rain.
+  // Stream-only decorative rain rings. Pond rain impacts are sent to its GPU wave simulation.
   const ringMax = mobile ? 32 : 64;
   const ringGeo = new THREE.RingGeometry(0.78, 1, 28); ringGeo.rotateX(-Math.PI / 2);
-  const rings = new THREE.InstancedMesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }), ringMax);
+  const rings = new THREE.InstancedMesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0x9fcbd6, transparent: true, opacity: 0.22, blending: THREE.NormalBlending, depthWrite: false, side: THREE.DoubleSide }), ringMax);
   rings.frustumCulled = false; rings.renderOrder = 5; rings.count = 0; rings.visible = false;
   rings.setColorAt(0, new THREE.Color(0, 0, 0)); scene.add(rings);
   const dummy = new THREE.Object3D(), tint = new THREE.Color();
@@ -163,16 +163,11 @@ export function createWeather(scene, { atmosphere, ground, renderer, mobile = fa
     for (let k = 0; k < active; k++) {
       const L = 1.1 + 0.7 * hash(k, 1), ph = time / L + hash(k, 2), cyc = Math.floor(ph), age = ph - cyc;
       let x, z;
-      if (hash(k, cyc, 3) < 0.6) {
-        const th = hash(k, cyc, 4) * TAU, r = Math.sqrt(hash(k, cyc, 5)) * 0.88;
-        x = POND.x + Math.cos(th) * POND.rx * r; z = POND.z + Math.sin(th) * POND.rz * r;
-      } else {
-        const i = 3 + Math.floor(hash(k, cyc, 6) * (STREAM_SAMPLES.length - 8)), p = STREAM_SAMPLES[i], q = STREAM_SAMPLES[i + 1];
-        let tx = q.x - p.x, tz = q.z - p.z; const l = Math.hypot(tx, tz) || 1; tx /= l; tz /= l;
-        const off = (hash(k, cyc, 7) - 0.5) * (STREAM_WIDTH - 0.8);
-        x = p.x - tz * off; z = p.z + tx * off;
-      }
-      const rad = 0.05 + (0.18 + 0.32 * hash(k, cyc, 8)) * Math.pow(age, 0.6), a = Math.pow(1 - age, 1.8) * 0.55 * (day ? 0.9 : 0.7);
+      const i = 3 + Math.floor(hash(k, cyc, 6) * (STREAM_SAMPLES.length - 8)), p = STREAM_SAMPLES[i], q = STREAM_SAMPLES[i + 1];
+      let tx = q.x - p.x, tz = q.z - p.z; const l = Math.hypot(tx, tz) || 1; tx /= l; tz /= l;
+      const off = (hash(k, cyc, 7) - 0.5) * (STREAM_WIDTH - 0.8);
+      x = p.x - tz * off; z = p.z + tx * off;
+      const rad = 0.045 + (0.14 + 0.24 * hash(k, cyc, 8)) * Math.pow(age, 0.68), a = Math.pow(1 - age, 2.0) * 0.42 * (day ? 0.82 : 0.68);
       dummy.position.set(x, -0.015, z); dummy.scale.set(rad, 1, rad); dummy.updateMatrix();
       rings.setMatrixAt(k, dummy.matrix); rings.setColorAt(k, tint.setScalar(a));
     }
