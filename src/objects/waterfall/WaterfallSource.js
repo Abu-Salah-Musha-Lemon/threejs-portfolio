@@ -3,6 +3,7 @@ import { makeWaterMaterial, makeFallMaterial } from '../../water.js';
 import { createFallStripGeometry } from '../shared/waterGeometry.js';
 import { createSourceBoulders } from '../rocks/SourceBoulders.js';
 import { createSpringSourceCliff } from '../rocks/SpringSourceCliff.js';
+import { createSpringSourcePoolRim } from './SpringSourcePoolRim.js';
 
 export const WATERFALL_SOURCE_CONFIG = Object.freeze({
   lipOffset: 1.55,
@@ -42,6 +43,8 @@ export function createWaterfallSource({ parent, streamPoints, springCenter, coll
   pool.position.set(springLip.x - direction.x * 0.72, config.poolHeight, springLip.z - direction.z * 0.72);
   pool.renderOrder = 3;
   group.add(pool);
+  const poolCenter = pool.position.clone();
+  const poolRim = createSpringSourcePoolRim({ parent: group, poolCenter, direction, mobile });
 
   const fallMaterial = makeFallMaterial();
   const cascade = new THREE.Mesh(
@@ -60,5 +63,5 @@ export function createWaterfallSource({ parent, streamPoints, springCenter, coll
   foam.rotation.x = -Math.PI / 2;
   foam.position.set(streamPoints[0][0], 0.006, streamPoints[0][1]);
   group.add(foam);
-  return { group, direction, springLip, materials: [poolMaterial, fallMaterial] };
+  return { group, direction, springLip, poolCenter, poolRim, materials: [poolMaterial, fallMaterial] };
 }

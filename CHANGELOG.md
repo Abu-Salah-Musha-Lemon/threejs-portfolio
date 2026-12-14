@@ -186,3 +186,20 @@ New palette. Update `:root` in `src/style.css` to change it.
 - Made the compact mission bar the default and persisted the user's preference.
 - Removed verbose mission title, paragraph and progress details from the in-game HUD.
 - Added mission panel UI regression test.
+
+## Phase 3.2.7 — Spring Cove Backdrop + Layered Forest
+- Added a new modular `src/objects/spring-cove/` object family.
+- Added a rock wall and ridge behind the spring waterfall.
+- Added left/right rock formations and foreground rocks.
+- Added large, medium and small tropical trees plus bushes.
+- Added spring ferns, broadleaf plants, ground cover, vines and moss.
+- Integrated the spring cove into `buildWaterfallZone()` so it stays aligned to the spring source.
+
+## Phase 3.2.8 — Waterfall & Jungle Environment Enhancement
+- Added a subdivided, naturally swaying water-curtain geometry for the main and side waterfalls.
+- Rebuilt waterfall mist as lower, middle and upper animated layers.
+- Added multiple expanding foam rings and animated foam flecks at the impact pool.
+- Aligned impact foam and mist to the lower pool's actual surface height.
+- Added independent upper spring-pool rim stones, moss caps and ripples.
+- Added a medium-height understory tree layer to fill gaps in the waterfall forest.
+- Added `tests/waterfall-enhancement.test.mjs` and documented all new modules.

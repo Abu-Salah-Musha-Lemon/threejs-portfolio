@@ -106,9 +106,13 @@ void main() {
   vec3 waterBody = mix(shallow, deep, smoothstep(0.12, 0.96, depth));
   float transmission = smoothstep(0.02, 0.58, depth);
   vec3 color = mix(bed * mix(0.24, 0.46, uDay), waterBody, 0.72 + transmission * 0.25);
-  vec3 streamShallow = mix(vec3(0.025, 0.15, 0.18), vec3(0.065, 0.39, 0.42), uDay);
-  vec3 streamDeep = mix(vec3(0.012, 0.075, 0.10), vec3(0.025, 0.25, 0.30), uDay);
+  vec3 streamShallow = mix(vec3(0.030, 0.17, 0.18), vec3(0.085, 0.42, 0.44), uDay);
+  vec3 streamDeep = mix(vec3(0.013, 0.080, 0.105), vec3(0.030, 0.28, 0.34), uDay);
   vec3 streamBody = mix(streamShallow, streamDeep, smoothstep(0.08, 0.96, depth));
+  float streamBands = 0.5 + 0.5 * sin(vUv.y * 18.0 - uTime * 3.0 + sin(vUv.x * 6.0) * 0.55);
+  float streamRibbons = 0.5 + 0.5 * sin(vUv.y * 36.0 - uTime * 4.7 + vUv.x * 4.5);
+  vec3 streamHighlight = mix(vec3(0.12, 0.34, 0.35), vec3(0.34, 0.70, 0.74), uDay);
+  streamBody = mix(streamBody, streamHighlight, (streamBands * 0.10 + streamRibbons * 0.06) * (1.0 - uCalm));
   color = mix(color, streamBody, 1.0 - uCalm);
 
   vec3 viewDirection = normalize(uCam - vWorld);
@@ -147,11 +151,18 @@ void main() {
     float breakup = smoothstep(0.22, 0.68, noise(vec2(vUv.x * 17.0, vUv.y * 9.0 - uTime * 0.42)));
     float bankFade = smoothstep(0.0, 0.13, vUv.x) * (1.0 - smoothstep(0.87, 1.0, vUv.x));
     float currentFoam = clamp((brokenStreaks * 0.52 + narrowBands * breakup * 0.8) * bankFade * uFlowStrength, 0.0, 1.0);
-    color = mix(color, vec3(0.70, 0.88, 0.92), currentFoam * 0.30);
+    color = mix(color, vec3(0.72, 0.90, 0.94), currentFoam * 0.24);
   }
 
-  float shoreFoam = smoothstep(0.90, 1.0, edge) * (0.12 + 0.10 * noise(patternUv * 3.0 + uTime * 0.18));
-  color = mix(color, vec3(0.72, 0.84, 0.84), shoreFoam * 0.34);
+  if (uCalm < 0.5) {
+    float centerRun = 1.0 - abs(vUv.x - 0.5) * 2.0;
+    float directionalLines = 0.5 + 0.5 * sin(vUv.y * 44.0 - uTime * 4.2 + centerRun * 1.7);
+    float lineMask = smoothstep(0.55, 0.96, directionalLines) * smoothstep(0.08, 0.80, centerRun);
+    color = mix(color, vec3(0.34, 0.66, 0.70), lineMask * 0.08);
+  }
+
+  float shoreFoam = smoothstep(0.90, 1.0, edge) * (0.10 + 0.08 * noise(patternUv * 3.0 + uTime * 0.18));
+  color = mix(color, vec3(0.72, 0.84, 0.84), shoreFoam * 0.24);
 
   float alpha = mix(0.74, 0.96, smoothstep(0.0, 0.48, depth));
   alpha *= 1.0 - smoothstep(0.965, 1.0, edge) * 0.45;

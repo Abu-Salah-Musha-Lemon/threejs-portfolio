@@ -13,6 +13,7 @@ import { createWaterfallCliffWall } from '../rocks/WaterfallCliffWall.js';
 import { createBasinRocks } from '../rocks/BasinRocks.js';
 import { createShorelineRocks } from '../rocks/ShorelineRocks.js';
 import { createWaterfallForest } from '../vegetation/WaterfallForest.js';
+import { createWaterfallUnderstoryForest } from '../vegetation/WaterfallUnderstoryForest.js';
 import { createWaterfallVines } from '../vegetation/WaterfallVines.js';
 import { createFernPatch } from '../vegetation/FernPatch.js';
 import { createBroadleafPatch } from '../vegetation/BroadleafPatch.js';
@@ -20,6 +21,7 @@ import { createReedsPatch } from '../vegetation/ReedsPatch.js';
 import { createMossPatch } from '../vegetation/MossPatch.js';
 import { createSeededRandom } from '../shared/waterGeometry.js';
 import { createWaterfallLip } from './WaterfallLip.js';
+import { buildSpringCove } from '../spring-cove/SpringCove.js';
 
 export const WATERFALL_ZONE_CONFIG = Object.freeze({
   rimOffset: 0.92,
@@ -48,6 +50,7 @@ export function buildWaterfallZone(parent, {
 
   const source = createWaterfallSource({ parent: group, streamPoints, springCenter, colliders, mobile, random });
   materials.push(...source.materials);
+  buildSpringCove({ parent: group, lip: source.springLip, outward: source.direction, side: new THREE.Vector3(-source.direction.z, 0, source.direction.x), colliders, mobile });
 
   const streamEnd = streamSamples.at(-1);
   const lipData = createWaterfallLip(streamEnd, { rimOffset: config.rimOffset });
@@ -75,8 +78,12 @@ export function buildWaterfallZone(parent, {
   const impactCenter = lip.clone().addScaledVector(outward, config.impactOffset);
   const impact = createWaterfallImpactPool({ parent: group, center: impactCenter });
   materials.push(impact.material);
-  const foam = createWaterfallFoam({ parent: group, center: impactCenter });
-  const mist = createWaterfallMist({ parent: group, center: impactCenter.clone().add(new THREE.Vector3(0, 0.55, 0)), mobile, random });
+  const foamCenter = impactCenter.clone();
+  foamCenter.y = impact.surfaceY + 0.025;
+  const mistCenter = impactCenter.clone();
+  mistCenter.y = impact.surfaceY + 0.62;
+  const foam = createWaterfallFoam({ parent: group, center: foamCenter, mobile });
+  const mist = createWaterfallMist({ parent: group, center: mistCenter, mobile, random });
   const spray = createWaterfallSplashParticles({
     parent: group,
     origin: { x: impactCenter.x, y: -4.015, z: impactCenter.z },
@@ -90,6 +97,7 @@ export function buildWaterfallZone(parent, {
   // world coordinates. Each tree, plant family, cliff and vine has its own file.
   if (config.vegetationEnabled) {
     createWaterfallForest({ parent: group, lip, outward, side, colliders, mobile });
+    createWaterfallUnderstoryForest({ parent: group, lip, outward, side, colliders, mobile });
     createWaterfallVines({ parent: group, lip, outward, side, mobile });
     const at = (depth, lateral) => {
       const p = lip.clone().addScaledVector(outward, -depth).addScaledVector(side, lateral);
@@ -117,10 +125,7 @@ export function buildWaterfallZone(parent, {
   function update(time, day, reducedMotion = reduced) {
     const delta = previousTime === null ? 0 : Math.max(0, Math.min(0.05, time - previousTime));
     previousTime = time;
-    foam.outer.scale.setScalar(1 + 0.10 * Math.sin(time * 2.2));
-    foam.inner.scale.setScalar(1 + 0.14 * Math.sin(time * 1.7 + 0.8));
-    foam.outer.material.opacity = 0.38 + 0.16 * day;
-    foam.inner.material.opacity = 0.24 + 0.12 * day;
+    foam.update(time, day, reducedMotion);
     mist.update(time, day, reducedMotion);
     spray.update(delta, day, reducedMotion);
   }

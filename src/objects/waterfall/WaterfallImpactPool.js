@@ -13,5 +13,5 @@ export function createWaterfallImpactPool({ parent, center, config = IMPACT_POOL
   pool.scale.set(config.radiusX, config.radiusZ, 1);
   pool.position.copy(center); pool.position.y = config.surfaceY;
   pool.renderOrder = 3; parent.add(pool);
-  return { mesh: pool, material };
+  return { mesh: pool, material, surfaceY: config.surfaceY };
 }
