@@ -1,3 +1,13 @@
+# Phase 3.1 — Stream & Waterfall Visibility Fix (December 14, 2026)
+
+- Repositioned spring boulders to frame the source channel and leave a clear central spillway.
+- Added a small upper spring pool and a wider source cascade with an entry foam ring.
+- Increased stream current speed and foam contrast; added low-amplitude stream-only surface displacement and a clearer daylight turquoise tint.
+- Connected the stream endpoint to a waterfall lip beyond the island's radius-38 top edge.
+- Widened the waterfall curtain, strengthened impact spray/mist/foam, and fixed the reversed GLSL `smoothstep` edge mask.
+- Added `PHASE3.1-WATER-VISIBILITY-FIX.md` and `PHASE3.1-QA.md`.
+- Automated pure-module tests and syntax checks pass in the implementation environment. Full `npm test`, Vite build, and real GPU/browser visual acceptance remain pending on the development PC.
+
 # Phase 3.0 — Stream Flow & Waterfall Spray (December 14, 2026)
 
 - Added a deterministic, bounded stream-current helper and ballistic waterfall spray field in `src/water/StreamFlow.js`.
@@ -162,3 +172,17 @@ New palette. Update `:root` in `src/style.css` to change it.
 - Fixed exact-centre circle collision resolution by choosing a deterministic escape direction when the player position exactly matches a circular collider centre.
 - Added collision tests confirming: walking remains blocked, a jump can cross the pond barrier, and unrelated low obstacles retain their original clearance.
 - Controls: hold the forward direction while pressing/holding Space to jump across the pond barrier. Swimming remains out of scope; landing inside the pond should trigger splash and return the player to the last safe grounded position.
+
+## 2026-12-14 — Phase 3.2 Modular Waterfall Scenic Overhaul
+- Split the waterfall, source cascade, impact pool, foam, mist, spray, cliff rocks, basin rocks and shoreline rocks into independent object modules.
+- Added editable tropical canopy tree, tree-cluster, jungle-backdrop, fern, broadleaf, reed and moss modules.
+- Split stream surface and animated stream foam streaks into separate modules.
+- Added a shared water-geometry helper for independently editable ribbon and waterfall-curtain geometry.
+- Replaced the inline waterfall block in `terrain.js` with a modular scene assembler.
+- Added waterfall module tests and local visual QA documentation.
+
+## 2026-12-14 — Phase 3.2.2 Compact Mission Panel
+- Added a desktop and mobile mission panel collapse/expand control.
+- Made the compact mission bar the default and persisted the user's preference.
+- Removed verbose mission title, paragraph and progress details from the in-game HUD.
+- Added mission panel UI regression test.

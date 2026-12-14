@@ -38,11 +38,11 @@ export class StreamSprayField {
     return {
       age: initial ? this.#random() * life : 0,
       life,
-      offsetX: (this.#random() - 0.5) * 1.35,
-      offsetZ: (this.#random() - 0.5) * 1.35,
-      vx: (this.#random() - 0.5) * 0.95,
-      vy: 0.65 + this.#random() * 1.45,
-      vz: (this.#random() - 0.5) * 0.95,
+      offsetX: (this.#random() - 0.5) * 2.1,
+      offsetZ: (this.#random() - 0.5) * 2.1,
+      vx: (this.#random() - 0.5) * 1.55,
+      vy: 1.0 + this.#random() * 1.85,
+      vz: (this.#random() - 0.5) * 1.55,
       x: 0,
       y: 0,
       z: 0,
@@ -52,7 +52,7 @@ export class StreamSprayField {
   update(deltaSeconds, origin, tangent) {
     if (!origin || ![origin.x, origin.y, origin.z].every(Number.isFinite)) return this.particles;
     const dt = Number.isFinite(deltaSeconds) ? clamp(deltaSeconds, 0, 0.05) : 0;
-    const current = sampleStreamCurrent(tangent, 0.24);
+    const current = sampleStreamCurrent(tangent, 0.32);
 
     for (let i = 0; i < this.particles.length; i++) {
       let particle = this.particles[i];

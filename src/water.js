@@ -14,6 +14,8 @@ varying vec2 vUv;
 varying vec3 vWorld;
 varying vec2 vWaveUv;
 uniform sampler2D uWaveMap;
+uniform float uTime;
+uniform float uCalm;
 uniform vec2 uWaveCenter;
 uniform vec2 uWaveSize;
 uniform float uWaveEnabled;
@@ -24,7 +26,10 @@ void main() {
   vWaveUv = (worldPosition.xz - uWaveCenter) / max(uWaveSize, vec2(0.001)) + 0.5;
   vec2 sampleUv = clamp(vWaveUv, vec2(0.001), vec2(0.999));
   float waveHeight = texture2D(uWaveMap, sampleUv).r * uWaveEnabled;
-  worldPosition.y += waveHeight * uWaveDisplacement;
+  float streamWaveA = sin(vUv.y * 15.0 - uTime * 2.7 + sin(vUv.x * 8.0) * 0.65);
+  float streamWaveB = sin(vUv.y * 27.0 - uTime * 3.8 + vUv.x * 4.0);
+  float streamDisplacement = (streamWaveA * 0.018 + streamWaveB * 0.006) * (1.0 - uCalm);
+  worldPosition.y += waveHeight * uWaveDisplacement + streamDisplacement;
   vWorld = worldPosition.xyz;
   gl_Position = projectionMatrix * viewMatrix * worldPosition;
 }`;
@@ -90,7 +95,9 @@ void main() {
   float microSlopeX = cos(phaseA) * (0.020 + windAmount * 0.010) - sin(phaseB) * (0.014 + windAmount * 0.008) + cos(phaseC) * 0.008;
   float microSlopeZ = cos(phaseB) * (0.018 + windAmount * 0.009) + sin(phaseA) * (0.012 + windAmount * 0.007) - sin(phaseC) * 0.007;
   vec3 microNormal = normalize(vec3(-microSlopeX, 1.0, -microSlopeZ));
-  vec3 normal = normalize(vec3(simNormal.x + microNormal.x * 0.42, 1.0, simNormal.z + microNormal.z * 0.42));
+  float streamSlope = cos(vUv.y * 15.0 - uTime * 2.7 + sin(vUv.x * 8.0) * 0.65) * 0.09
+                    + cos(vUv.y * 27.0 - uTime * 3.8 + vUv.x * 4.0) * 0.035;
+  vec3 normal = normalize(vec3(simNormal.x + microNormal.x * 0.42, 1.0, simNormal.z + microNormal.z * 0.42 + streamSlope * (1.0 - uCalm)));
 
   float bedNoise = noise(worldXZ * 3.0) * 0.6 + noise(worldXZ * 8.0) * 0.4;
   vec3 bed = mix(vec3(0.20, 0.22, 0.18), vec3(0.36, 0.34, 0.27), bedNoise);
@@ -99,6 +106,10 @@ void main() {
   vec3 waterBody = mix(shallow, deep, smoothstep(0.12, 0.96, depth));
   float transmission = smoothstep(0.02, 0.58, depth);
   vec3 color = mix(bed * mix(0.24, 0.46, uDay), waterBody, 0.72 + transmission * 0.25);
+  vec3 streamShallow = mix(vec3(0.025, 0.15, 0.18), vec3(0.065, 0.39, 0.42), uDay);
+  vec3 streamDeep = mix(vec3(0.012, 0.075, 0.10), vec3(0.025, 0.25, 0.30), uDay);
+  vec3 streamBody = mix(streamShallow, streamDeep, smoothstep(0.08, 0.96, depth));
+  color = mix(color, streamBody, 1.0 - uCalm);
 
   vec3 viewDirection = normalize(uCam - vWorld);
   float fresnel = pow(1.0 - clamp(dot(normal, viewDirection), 0.0, 1.0), 5.0);
@@ -126,14 +137,17 @@ void main() {
   // Directional micro-foam streaks make the stream read as moving water.
   // The calm pond keeps its existing broad-wave appearance.
   if (uCalm < 0.5 && uFlowStrength > 0.001) {
-    vec2 streamUv = vec2(vUv.x * 8.0, vUv.y * 1.8) + flow * vec2(1.7, 2.0);
-    float flowNoiseA = noise(streamUv * vec2(1.0, 2.4));
-    float flowNoiseB = noise(streamUv * vec2(2.2, 4.1) + vec2(3.7, 1.3));
-    float streaks = smoothstep(0.64, 0.88, flowNoiseA) * 0.68
-                  + smoothstep(0.73, 0.93, flowNoiseB) * 0.32;
-    float bankFade = smoothstep(0.0, 0.16, vUv.x) * (1.0 - smoothstep(0.84, 1.0, vUv.x));
-    float currentFoam = clamp(streaks * bankFade * uFlowStrength, 0.0, 1.0);
-    color = mix(color, vec3(0.58, 0.79, 0.85), currentFoam * 0.14);
+    vec2 streamUv = vec2(vUv.x * 9.0, vUv.y * 2.2) + flow * vec2(1.7, 2.0);
+    float flowNoiseA = noise(streamUv * vec2(1.0, 2.8));
+    float flowNoiseB = noise(streamUv * vec2(2.4, 4.8) + vec2(3.7, 1.3));
+    float brokenStreaks = smoothstep(0.54, 0.82, flowNoiseA) * 0.62
+                        + smoothstep(0.66, 0.91, flowNoiseB) * 0.38;
+    float wavePhase = vUv.y * 25.0 - uTime * 3.2 + noise(vec2(vUv.x * 12.0, vUv.y * 6.0)) * 2.1;
+    float narrowBands = pow(max(0.0, sin(wavePhase) * 0.5 + 0.5), 10.0);
+    float breakup = smoothstep(0.22, 0.68, noise(vec2(vUv.x * 17.0, vUv.y * 9.0 - uTime * 0.42)));
+    float bankFade = smoothstep(0.0, 0.13, vUv.x) * (1.0 - smoothstep(0.87, 1.0, vUv.x));
+    float currentFoam = clamp((brokenStreaks * 0.52 + narrowBands * breakup * 0.8) * bankFade * uFlowStrength, 0.0, 1.0);
+    color = mix(color, vec3(0.70, 0.88, 0.92), currentFoam * 0.30);
   }
 
   float shoreFoam = smoothstep(0.90, 1.0, edge) * (0.12 + 0.10 * noise(patternUv * 3.0 + uTime * 0.18));
@@ -144,16 +158,31 @@ void main() {
   gl_FragColor = vec4(color, alpha);
 }`;
 
-const FALL_FS = `varying vec2 vUv;uniform float uTime;uniform float uDay;
-float hash(float n){return fract(sin(n)*43758.5453);}
+const FALL_FS = `
+varying vec2 vUv;
+uniform float uTime;
+uniform float uDay;
+float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p){
+  vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
+  return mix(mix(hash(i),hash(i+vec2(1.0,0.0)),f.x),mix(hash(i+vec2(0.0,1.0)),hash(i+vec2(1.0,1.0)),f.x),f.y);
+}
 void main(){
-  float c=floor(vUv.x*18.);float h=hash(c*7.3);
-  float f=fract(vUv.y*3.6-uTime*(1.6+h*1.4)+h*5.);
-  float streak=smoothstep(0.,.45,f)*smoothstep(1.,.45,f);
-  float edge=smoothstep(0.,.1,vUv.x)*smoothstep(1.,.9,vUv.x);
-  vec3 base=mix(vec3(.55,.82,.92),vec3(.95,.99,1.),streak)*mix(.5,1.,uDay);
-  float a=(.5+.4*streak)*edge*(1.-smoothstep(.82,1.,vUv.y)*.75);
-  gl_FragColor=vec4(base,a);
+  vec2 uv=vUv;
+  float edge=smoothstep(0.0,0.055,uv.x)*(1.0-smoothstep(0.945,1.0,uv.x));
+  float warp=sin(uv.y*8.0-uTime*1.3+sin(uv.x*12.0)*1.5)*0.018;
+  float channels=0.5+0.5*sin((uv.x+warp)*78.0+sin(uv.y*10.0-uTime*1.7)*2.2);
+  float fineChannels=0.5+0.5*sin((uv.x-warp*0.7)*143.0+uv.y*4.0-uTime*2.8);
+  float flowNoise=noise(vec2(uv.x*19.0,uv.y*5.0-uTime*0.8));
+  float streaks=smoothstep(0.20,0.92,channels*0.72+fineChannels*0.18+flowNoise*0.10);
+  float broken=smoothstep(0.12,0.82,noise(vec2(uv.x*34.0,uv.y*13.0-uTime*1.1)));
+  float daylight=mix(0.62,1.0,uDay);
+  vec3 deep=mix(vec3(0.16,0.39,0.48),vec3(0.32,0.66,0.76),uDay);
+  vec3 bright=mix(vec3(0.56,0.77,0.82),vec3(0.91,0.98,1.0),uDay);
+  vec3 color=mix(deep,bright,clamp(streaks*0.78+broken*0.22,0.0,1.0));
+  float alpha=(0.48+0.30*streaks+0.10*broken)*edge*daylight;
+  alpha*=1.0-smoothstep(0.91,1.0,uv.y)*0.18;
+  gl_FragColor=vec4(color,alpha);
 }`;
 
 export function makeWaterMaterial(calm = false) {
