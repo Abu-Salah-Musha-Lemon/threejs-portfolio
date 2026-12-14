@@ -1,3 +1,36 @@
+# Phase 2.1 — Pond Physics Polish (December 14, 2026)
+
+- Replaced dense noise glitter with restrained water specular/Fresnel shading and world-space height-field normals.
+- Coalesced nearby GPU water impulses and bounded the pending event queue.
+- Removed detached white swan/duck wake rings; their trailing movement now drives GPU wave impulses.
+- Reworked kingfisher splash with a subtle expanding ring and ballistic droplets.
+- Routed pond rain impacts through the pond wave simulation; decorative rain rings remain on the stream.
+- Added fallback ripple rings for devices without supported floating-point render targets.
+- Added player shoreline proximity ripples and water-entry splash/recovery to the last safe position.
+- Increased pond surface tessellation for smoother vertex displacement.
+- Added `tests/pond-interaction.test.mjs` for shoreline distance, event gating and impulse queue bounds.
+
+# Changelog v2.5 (weather from the Code Frames skill, bug fixes, tooling)
+
+## New: weather (press R or the umbrella button)
+- Clear, drizzle, rain, storm and mist. The choice is remembered. Built from the Code Frames rain and weather guides, ported to Three.js (the original engines render video with Remotion and are not used at runtime).
+- Rain is a volume in three depth bands: a fine veil, thin mid streaks and a few soft streaks at the lens. Drops are stateless and computed on the GPU from time, so there is no per frame CPU cost.
+- Ripples spread on the pond and the stream, the ground gets darker and glossier, trees, grass and reeds bend harder in gusts, lamps light up in a dark storm.
+- Moods morph: the sky darkens first, rain starts once it is dark and stops first when it clears. Storms add lightning: two short pulses and one dim afterflash, lighting only faces that look at the bolt. Lightning is off with reduced motion.
+- Logic lives in `src/weather-core.js` (tested in Node), rendering in `src/weather.js`.
+
+## Fixes
+- Touch controls (joystick, Jump, Explore, View) now show on every touch device. Before, phones in landscape and tablets had no way to move.
+- Opening a dialog now releases the mouse in first person view. Before, the cursor stayed locked and the dialog could not be clicked.
+- Rock colliders were rotated the wrong way and did not match the rocks.
+- `test_ui.py` was broken (it failed on the `settings` import and used a stub world). Replaced by `tests/e2e_smoke.py`, which drives the real WebGL world.
+- Social preview tags pointed to a hard coded repository name. They now use `SITE_URL`, which the GitHub workflow sets from the real repository. Without it the canonical tag is removed.
+- Lamp halos and light pools are hidden in daylight (about 130 fewer draw calls per frame).
+- HUD text is only written when it changes, instead of every frame.
+- Three.js is split into its own cached chunk, so the build warning is gone and the app code is 131 kB.
+- CI uses `npm ci` (lockfile included) and runs the tests before building. `package.json` declares the Node version and the right version number.
+- Accessibility: the game container has a proper role, canvas has `touch-action: none`, Twitter card has a description.
+
 # Changelog v2.4 (realistic nature pass, from your reference photos)
 
 - Water: clear turquoise stream with a pebble bed, white riffles and sparkle; calm pond water with lily pads and pink lotus flowers.
@@ -97,3 +130,12 @@ New palette. Update `:root` in `src/style.css` to change it.
 ## Not changed
 - `test_ui.py` (mock world test) was not re-run after this pass.
 - The 3D geometry colors in `src/world.js` (trees, rocks, platforms) are unchanged except the night sky. Chapter colors now follow the new palette.
+
+# v2.6 · Advanced pond physics foundation
+
+- Added `src/water/WaterPhysics.js`: semi-implicit buoyancy, gravity, water drag and current/wind coupling for floating rigid-body approximations.
+- Added physically simulated floating leaf instances constrained to the irregular pond boundary.
+- Lily pads and lotus flowers now bob and tilt with a bounded low-frequency surface-motion proxy.
+- Swan and duck movement, duck dives, kingfisher water entry and sampled rain impacts enqueue localized impulses into the GPU pond wave field.
+- Weather state and gust strength are passed from the world update loop into pond physics.
+- Added `tests/water-physics.test.mjs` to verify floating equilibrium, sinking, drag response and bounded surface motion.

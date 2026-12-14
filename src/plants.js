@@ -15,13 +15,16 @@ export function tuftGeometry(rnd, height = .55) {
   return mergeGeometries(blades);
 }
 
-/** Wind sway shared by grass and reeds. Update with mat.userData.setTime(t). */
+/** Shared gust strength (0 to 1). The weather system writes it, every wind material reads it. */
+export const windGust = { value: 0 };
+
+/** Wind sway shared by grass and reeds. Update with mat.userData.setTime(t). Gusts make it sway harder. */
 export function windMaterial(strength = .24) {
   const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, side: THREE.DoubleSide });
   mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uTime = { value: 0 }; mat.userData.sh = sh;
-    sh.vertexShader = 'uniform float uTime;\n' + sh.vertexShader.replace('#include <begin_vertex>',
-      `#include <begin_vertex>\nfloat ph=instanceMatrix[3].x*.7+instanceMatrix[3].z*.5;\ntransformed.x+=sin(uTime*1.7+ph)*position.y*${strength};\ntransformed.z+=cos(uTime*1.3+ph)*position.y*${strength * .5};`);
+    sh.uniforms.uTime = { value: 0 }; sh.uniforms.uGust = windGust; mat.userData.sh = sh;
+    sh.vertexShader = 'uniform float uTime;\nuniform float uGust;\n' + sh.vertexShader.replace('#include <begin_vertex>',
+      `#include <begin_vertex>\nfloat ph=instanceMatrix[3].x*.7+instanceMatrix[3].z*.5;\nfloat gk=1.+uGust*2.2;\ntransformed.x+=sin(uTime*1.7+ph)*position.y*${strength}*gk;\ntransformed.z+=cos(uTime*1.3+ph)*position.y*${strength * .5}*gk;`);
   };
   mat.userData.setTime = (t) => { if (mat.userData.sh) mat.userData.sh.uniforms.uTime.value = t; };
   return mat;

@@ -76,6 +76,7 @@ function openModal(id){
   if(state.modal) closeModal(true);
   const node=el(id); if(!node) return;
   state.lastFocus=document.activeElement;
+  if(document.pointerLockElement)document.exitPointerLock?.();
   node.hidden=false;state.modal=id;
   world?.setClickEnabled(false);
   document.body.classList.add('modal-open');
@@ -140,17 +141,22 @@ function interactNearby(){
   const {zone,distance}=world.closestZone();
   if(zone&&distance<6)openZone(zone.id);else toast('GET CLOSER TO A GLOWING STATION');
 }
+const hudCache={};
+/** Writes to the DOM only when a value really changed, so the game loop does not touch layout every frame. */
+function setText(id,value){if(hudCache[id]===value)return;hudCache[id]=value;el(id).textContent=value;}
+function setHidden(id,value){const key=id+':hidden';if(hudCache[key]===value)return;hudCache[key]=value;el(id).hidden=value;}
 function updateNear(){
   if(!state.playing||!world)return;
   const {zone,distance}=world.closestZone();
   state.near=zone && distance<6?zone:null;
-  el('interact').hidden=!state.near||!!state.modal;
-  if(state.near)el('interact-name').textContent=state.visited.has(zone.id)?`REVISIT ${zone.name}`:`DISCOVER ${zone.name}`;
+  setHidden('interact',!state.near||!!state.modal);
+  if(state.near)setText('interact-name',state.visited.has(zone.id)?`REVISIT ${zone.name}`:`DISCOVER ${zone.name}`);
   const p=world.getPosition();
-  el('coords').textContent=`X ${p.x.toFixed(1)}   Z ${p.z.toFixed(1)}`;
-  el('location-name').textContent=state.near?.name||'CENTRAL HUB';
-  if(!state.modal) el('hint-text').textContent=state.near?'PRESS E TO EXPLORE': 'FOLLOW THE GLOWING SIGNALS';
-  const mobileBtn=el('touch-interact'); mobileBtn.classList.toggle('is-near',!!state.near);
+  setText('coords',`X ${p.x.toFixed(1)}   Z ${p.z.toFixed(1)}`);
+  setText('location-name',state.near?.name||'CENTRAL HUB');
+  if(!state.modal) setText('hint-text',state.near?'PRESS E TO EXPLORE': 'FOLLOW THE GLOWING SIGNALS');
+  const near=!!state.near;
+  if(hudCache.nearBtn!==near){hudCache.nearBtn=near;el('touch-interact').classList.toggle('is-near',near);}
 }
 function gameLoop(t){
   if(state.destroyed||!world)return;
@@ -179,6 +185,20 @@ function initDayNight(){
   const h=new Date().getHours(),byClock=h>=settings.dayStartHour&&h<settings.nightStartHour;
   const day=stored?stored==='day':(settings.autoDayByClock?byClock:false);
   world.setDaylight(day,true);syncDayNight(day);
+}
+const WEATHER_KEY='lemonverse:weather:v1';
+function initWeather(){
+  let stored=null;try{stored=localStorage.getItem(WEATHER_KEY);}catch{}
+  const name=world.setWeather(stored||'clear',true);syncWeather(name);
+}
+function syncWeather(name){
+  const b=el('weather');b.classList.toggle('active',name!=='clear');
+  b.title=`Weather: ${name.toUpperCase()} (R)`;b.setAttribute('aria-label',`Change weather, now ${name}`);
+}
+function cycleWeather(){
+  const name=world.cycleWeather();syncWeather(name);
+  try{localStorage.setItem(WEATHER_KEY,name);}catch{}
+  toast(`WEATHER: ${world.weatherLabel()}`);
 }
 const CAM_LABEL={overview:'VIEW: OVERVIEW',chase:'VIEW: FOLLOW',first:'VIEW: FIRST PERSON'};
 function syncCamera(mode){
@@ -245,6 +265,7 @@ function installEvents(){
     el('sound').setAttribute('aria-label',state.sound?'Disable sound':'Enable sound');
     toast(state.sound?'SOUND ENABLED':'SOUND MUTED');if(state.sound)chime();
   });
+  el('weather').addEventListener('click',cycleWeather);
   el('daynight').addEventListener('click',()=>{const day=world.toggleDaylight();syncDayNight(day);try{localStorage.setItem(DAY_KEY,day?'day':'night');}catch{}toast(day?'DAYLIGHT MODE':'NIGHT MODE');});
   el('restart').addEventListener('click',()=>{
     state.visited.clear();state.queuedWin=false;state.winShown=false;storage.save(state.visited);renderQuest();toast('QUEST PROGRESS RESET');
@@ -257,6 +278,7 @@ function installEvents(){
     if(['INPUT','TEXTAREA','SELECT'].includes(tag))return;
     if(event.code==='Escape' && state.modal){event.preventDefault();closeModal();return;}
     if(event.code==='Space' && state.playing && !state.modal){event.preventDefault();world.jump();return;}
+    if(event.code==='KeyR' && state.playing && !state.modal && !event.repeat){event.preventDefault();cycleWeather();return;}
     if(event.code==='KeyV' && state.playing && !state.modal && !event.repeat){event.preventDefault();cycleCamera();return;}
     if(event.code==='KeyM' && state.playing && !event.repeat){event.preventDefault();state.modal?closeModal():openModal('map-overlay');return;}
     if(event.code==='KeyE' && state.playing && !state.modal && !event.repeat){event.preventDefault();interactNearby();return;}
@@ -306,7 +328,7 @@ function initialize(){
   if(!HTMLCanvasElement.prototype.getContext)throw new Error('Canvas unavailable');
   // createWorld gives the actual WebGL renderer a chance to throw on unsupported devices.
   world=createWorld(el('game'),{onStationClick:handleStationClick});
-  initDayNight();
+  initDayNight();initWeather();
   if(location.search.includes('debug'))window.__lemonverse=world;
   window.__devverseReady=true;
   el('loading').classList.add('loaded');

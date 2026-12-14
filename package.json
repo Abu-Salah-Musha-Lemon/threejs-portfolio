@@ -1,6 +1,6 @@
 {
   "name": "lemonverse-asm-lemon-threejs-game-portfolio",
-  "version": "2.0.0",
+  "version": "2.5.0",
   "private": true,
   "type": "module",
   "description": "LEMONVERSE \u2014 a playable Three.js portfolio for Abu Salah Musha Lemon.",
@@ -8,12 +8,16 @@
     "dev": "vite --host 0.0.0.0",
     "build": "vite build",
     "preview": "vite preview --host 0.0.0.0",
-    "test": "node tests/collision.test.mjs && node tests/terrain.test.mjs"
+    "test": "node tests/collision.test.mjs && node tests/terrain.test.mjs && node tests/weather.test.mjs && node tests/water-physics.test.mjs && node tests/pond-interaction.test.mjs && node tests/water-surface-events.test.mjs",
+    "test:e2e": "python3 tests/e2e_smoke.py"
   },
   "dependencies": {
     "three": "0.180.0"
   },
   "devDependencies": {
     "vite": "^7.1.0"
+  },
+  "engines": {
+    "node": ">=20.19.0"
   }
 }

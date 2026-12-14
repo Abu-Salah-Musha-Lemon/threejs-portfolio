@@ -1,3 +1,10 @@
+# LEMONVERSE test report · v2.5 · December 13, 2026
+
+- `npm test` (collision, terrain, weather) and `npm run build` pass. Build output: app 131 kB, three.js 537 kB in its own chunk.
+- Real Chromium with software WebGL: no JavaScript errors. Checked: start, jump, camera cycle, day and night, all four chapters through the map, weather presets (rain, storm, mist) and the R key. Rain streaks confirmed in a screenshot after fixing a culling bug found during this test.
+- Scene cost measured before this release: about 1,500 draw calls and 358,000 triangles per frame (shadow pass included). Lamp halos are now hidden by day, which removes about 130 calls.
+- Not tested: real GPU frame rate, real phones (touch layout changes are CSS only), Safari and Firefox, lightning appearance in motion, GitHub Pages deployment. If a phone stutters, lower `n` in `createWeather` (`src/weather.js`), the counts in `src/animals.js` or `src/nature.js`.
+
 # LEMONVERSE test report · v2.4 · October 28, 2026
 
 - `npm test` and `npm run build` pass.
@@ -68,3 +75,34 @@ The included screenshots show HTML/CSS UI rendered against a **mock/stub Three.j
 4. Test mobile touch joystick & Explore, including orientation changes.
 5. Check performance under battery saver / integrated GPU and record a real screenshot.
 6. Test GitHub Pages deployment before linking from an existing portfolio.
+
+# Advanced water Phase 2 · implementation checks
+
+- Added a pure Node water-physics test covering Archimedean floating equilibrium, dense-body sinking, horizontal drag toward current, bounded low-frequency surface motion, and zero-delta safety.
+- `node --check` passes for `src/pond.js`, `src/world.js`, `src/water/WaterPhysics.js`, and the new test.
+- `node tests/water-physics.test.mjs` passes in the implementation environment.
+- `node tests/collision.test.mjs` passes in the implementation environment.
+- Full `npm test`, Vite production build, and real WebGL shader/render validation are pending re-run on the user's machine because dependency installation in this isolated implementation environment timed out.
+
+
+# Advanced water Phase 2.1 — implementation checks
+
+- `node --check` passed for all JavaScript/MJS files under `src/` and `tests/`.
+- `node tests/collision.test.mjs` passed.
+- `node tests/weather.test.mjs` passed.
+- `node tests/water-physics.test.mjs` passed.
+- `node tests/pond-interaction.test.mjs` passed (shoreline proximity, water-entry gating, impulse coalescing and queue bounds).
+- Full `npm ci` and Vite build were not available in this isolated implementation container: npm registry DNS lookup failed with `EAI_AGAIN`. Re-run `npm ci`, `npm test` and `npm run build` on the user's PC before treating this phase as release-verified.
+- Actual WebGL shader compilation, visual output, player water-entry animation and device performance remain pending local browser QA.
+
+# Advanced water Phase 2.1 final-candidate update · December 14, 2026
+
+- Corrected the animal wake offset: wake points now use normalized movement direction and a fixed world-space trailing distance. Added unit coverage for this calculation.
+- Changed GPU impact semantics from a small velocity-only impulse to a bounded one-step surface-height displacement, allowing the wave solver to propagate a visible disturbance.
+- Added a bounded CPU event-wave proxy so lily pads, lotus, floating leaves and animals respond to the same recent pond events without synchronous GPU readback.
+- Added low-resolution periodic cubemap environment reflection and renderer-state restoration around capture failures.
+- Added render-target framebuffer validation, runtime GPU simulation diagnostics and a standalone WebGL2 shader/FBO validation page at `tests/shader-validation.html`.
+- `node --check` passed for all JavaScript/MJS files under `src/` and `tests/`.
+- Passed in this isolated environment: collision, buoyancy/drag, pond interaction/wake-position and CPU surface-event tests.
+- Full `npm test` and `npm run build` could not be completed in this container because the isolated npm installation timed out and left `three`/`vite` package folders incomplete. Re-run them on the user's PC using the locked dependencies.
+- Headless Chromium WebGL validation could not run in this container because the SwiftShader/EGL display backend failed to initialize. Actual GPU shader compilation, visual reflection quality, player splash and desktop/mobile frame-time remain local acceptance gates.

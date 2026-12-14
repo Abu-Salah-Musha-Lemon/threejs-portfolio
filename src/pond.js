@@ -4,6 +4,10 @@ import { POND, PICNIC, PERCH, POND_ROCK } from './terrain.js';
 import { makeWaterMaterial, updateWater } from './water.js';
 import { windMaterial, tuftGeometry, fernGeometry, flowerGeometry, canvasTex, makeRand } from './plants.js';
 import { getGlowTexture } from './lamps.js';
+import { WaterSimulation, createPondMaskTexture } from './water/WaterSimulation.js';
+import { createFloatingBody, sampleSurfaceWave, stepFloatingBody } from './water/WaterPhysics.js';
+import { measurePondEdge, playerShoreRippleStrength, getWakePoint } from './water/PondInteraction.js';
+import { WaterReflection } from './water/WaterReflection.js';
 
 const TAU = Math.PI * 2, lerp = THREE.MathUtils.lerp, clamp = THREE.MathUtils.clamp;
 const mat = (c, r = .8, extra = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: r, ...extra });
@@ -23,17 +27,68 @@ function lotusGeometry() {
   return mergeGeometries(parts);
 }
 
-export function buildPond(parent, { colliders, nature, mobile = false, reduced = false }) {
+function floatingLeafGeometry() {
+  const shape = new THREE.Shape();
+  shape.moveTo(0, 0);
+  shape.bezierCurveTo(.10, .14, .31, .15, .43, 0);
+  shape.bezierCurveTo(.31, -.15, .10, -.14, 0, 0);
+  const geometry = new THREE.ShapeGeometry(shape, 12);
+  geometry.rotateX(-Math.PI / 2);
+  geometry.translate(-.20, 0, 0);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+export function buildPond(parent, { colliders, nature, renderer = null, mobile = false, reduced = false }) {
   const rnd = makeRand(5051), group = new THREE.Group(); parent.add(group);
   const water = makeWaterMaterial(true), waters = [water];
+  const fallbackWaveTexture = water.uniforms.uWaveMap.value;
+  const simulationResolution = mobile ? 128 : 256;
+  const pondMask = createPondMaskTexture(simulationResolution, edgeF);
+  const waterSimulation = new WaterSimulation(renderer, {
+    resolution: simulationResolution,
+    worldCenter: [POND.x, POND.z],
+    worldSize: [POND.rx * 2, POND.rz * 2],
+    maskTexture: pondMask,
+    waveSpeed: 0.8,
+    damping: 1.35,
+  });
+  water.uniforms.uWaveCenter.value.set(POND.x, POND.z);
+  water.uniforms.uWaveSize.value.set(POND.rx * 2, POND.rz * 2);
+  water.uniforms.uWaveTexel.value.set(1 / simulationResolution, 1 / simulationResolution);
+  water.uniforms.uWaveWorldTexel.value.set((POND.rx * 2) / simulationResolution, (POND.rz * 2) / simulationResolution);
+  if (waterSimulation.supported) {
+    water.uniforms.uWaveMap.value = waterSimulation.texture;
+    water.uniforms.uWaveEnabled.value = 1;
+    console.info(`[LEMONVERSE] Pond GPU water simulation active (${simulationResolution}x${simulationResolution}).`);
+  } else {
+    console.warn(`[LEMONVERSE] Pond GPU water simulation unavailable (${waterSimulation.reason}); visual fallback active.`);
+  }
   const wind = windMaterial(.2), reedMat = windMaterial(.2);
 
   // water surface + gravel and mud shore
-  const R = 8, S = 64, pos = [], uv = [], idx = [];
+  const R = mobile ? 32 : 56, S = mobile ? 96 : 160, pos = [], uv = [], idx = [];
   for (let k = 0; k <= R; k++) for (let s = 0; s <= S; s++) { const th = s / S * TAU, t = k / R, p = pondPt(th, t); pos.push(p.x, -.03, p.z); uv.push(t, s / S); }
   for (let k = 0; k < R; k++) for (let s = 0; s < S; s++) { const a = k * (S + 1) + s, b = a + 1, c = a + S + 1, d = c + 1; idx.push(a, c, b, b, c, d); }
   const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); wg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); wg.setIndex(idx);
   const lake = new THREE.Mesh(wg, water); lake.renderOrder = 3; group.add(lake);
+  const reflection = new WaterReflection(renderer, parent.parent || parent, lake, { resolution: mobile ? 64 : 128, interval: 6, waterY: -.03 });
+  if (reflection.enabled) {
+    water.uniforms.uEnvMap.value = reflection.texture;
+    console.info(`[LEMONVERSE] Pond environment reflection initialized (${mobile ? 64 : 128}px cubemap).`);
+  } else {
+    console.info('[LEMONVERSE] Pond environment reflection unavailable; sky Fresnel fallback active.');
+  }
+  // Lightweight event rings are used only when float render targets are unavailable.
+  const fallbackRippleGeometry = new THREE.RingGeometry(.08, .105, 24);
+  fallbackRippleGeometry.rotateX(-Math.PI / 2);
+  const fallbackRippleMaterial = new THREE.MeshBasicMaterial({ color: 0x78b9c6, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
+  const fallbackRipples = Array.from({ length: mobile ? 8 : 14 }, () => {
+    const mesh = new THREE.Mesh(fallbackRippleGeometry, fallbackRippleMaterial.clone());
+    mesh.visible = false; mesh.renderOrder = 4; group.add(mesh);
+    return { mesh, age: 0, life: .9, radius: .24, strength: .2 };
+  });
+  let fallbackRippleCursor = 0;
   const mudTex = canvasTex(256, 256, (g, w, h) => { g.fillStyle = '#5d5644'; g.fillRect(0, 0, w, h); for (let i = 0; i < 520; i++) { const v = 80 + rnd() * 110; g.fillStyle = `rgb(${v},${v - 6},${v - 16})`; g.beginPath(); g.ellipse(rnd() * w, rnd() * h, 2 + rnd() * 5, 1.5 + rnd() * 3, rnd() * 3, 0, TAU); g.fill(); } }, [1, 1]);
   const sp = [], su = [], si = [], SR = 3;
   for (let k = 0; k <= SR; k++) for (let s = 0; s <= S; s++) { const th = s / S * TAU, t = lerp(.84, 1.7, k / SR), p = pondPt(th, t); sp.push(p.x, -.078, p.z); su.push(k / SR, s / S * 6); }
@@ -48,12 +103,42 @@ export function buildPond(parent, { colliders, nature, mobile = false, reduced =
   const padCount = mobile ? 16 : 30, pads = new THREE.InstancedMesh(padGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .55, side: THREE.DoubleSide }), padCount);
   const lotusN = mobile ? 5 : 9, lotus = new THREE.InstancedMesh(lotusGeometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .55, side: THREE.DoubleSide }), lotusN);
   const o = new THREE.Object3D(), col = new THREE.Color(), pondInside = (th, t) => { const p = pondPt(th, t); return p; };
+  const padAnchors = [], lotusAnchors = [];
   for (let i = 0; i < padCount; i++) {
-    const p = pondInside(rnd() * TAU, Math.sqrt(rnd()) * .86); o.position.set(p.x, -.012, p.z); o.rotation.set(0, rnd() * TAU, 0); o.scale.setScalar(.6 + rnd() * .8); o.updateMatrix();
+    const p = pondInside(rnd() * TAU, Math.sqrt(rnd()) * .86);
+    const padAnchor = { x: p.x, z: p.z, yaw: rnd() * TAU, scale: .6 + rnd() * .8, phase: rnd() * TAU };
+    padAnchors.push(padAnchor);
+    o.position.set(p.x, -.012, p.z); o.rotation.set(0, padAnchor.yaw, 0); o.scale.setScalar(padAnchor.scale); o.updateMatrix();
     pads.setMatrixAt(i, o.matrix); pads.setColorAt(i, col.setHSL(.29 + rnd() * .05, .5, .2 + rnd() * .1));
-    if (i < lotusN) { o.position.y = -.005; o.scale.setScalar(.9 + rnd() * .5); o.rotation.set(0, rnd() * TAU, 0); o.updateMatrix(); lotus.setMatrixAt(i, o.matrix); }
+    if (i < lotusN) {
+      const lotusAnchor = { x: p.x, z: p.z, yaw: rnd() * TAU, scale: .9 + rnd() * .5, phase: rnd() * TAU };
+      lotusAnchors.push(lotusAnchor);
+      o.position.set(p.x, -.005, p.z); o.scale.setScalar(lotusAnchor.scale); o.rotation.set(0, lotusAnchor.yaw, 0); o.updateMatrix(); lotus.setMatrixAt(i, o.matrix);
+    }
   }
   group.add(pads, lotus);
+
+  // Lightweight rigid-body debris: leaves float, drift with local current and exchange momentum with waves.
+  const leafCount = mobile ? 6 : 14;
+  const floatingLeaves = new THREE.InstancedMesh(
+    floatingLeafGeometry(),
+    new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .88, side: THREE.DoubleSide }),
+    leafCount,
+  );
+  floatingLeaves.frustumCulled = false;
+  const leafBodies = [];
+  for (let i = 0; i < leafCount; i++) {
+    const p = pondPt(rnd() * TAU, .18 + Math.sqrt(rnd()) * .58);
+    const body = createFloatingBody({
+      x: p.x, y: -.015, z: p.z,
+      mass: .006, volume: .000016, height: .04,
+      drag: 3.2, verticalDrag: 4.8, windResponse: .045,
+      scale: .58 + rnd() * .55, yaw: rnd() * TAU, seed: rnd(),
+    });
+    leafBodies.push(body);
+    floatingLeaves.setColorAt(i, col.setHSL(.20 + rnd() * .10, .42 + rnd() * .2, .22 + rnd() * .12));
+  }
+  group.add(floatingLeaves);
 
   // shore life: reeds, mossy rocks, grass, ferns, daisies
   const reeds = new THREE.InstancedMesh((() => { const g = new THREE.ConeGeometry(.035, 1.2, 4, 1); g.translate(0, .6, 0); return g; })(), reedMat, mobile ? 50 : 100);
@@ -102,15 +187,13 @@ export function buildPond(parent, { colliders, nature, mobile = false, reduced =
   const shead = new THREE.Group(); shead.position.set(0, .92, .2); sneck.add(shead);
   part(shead, sph(.075), cream, 0, 0, 0, 1, 1, 1.25); const sbeak = part(shead, new THREE.ConeGeometry(.04, .24, 6), orange, 0, -.02, .18); sbeak.rotation.x = Math.PI / 2 + .25; sbeak.scale.set(1.2, 1, .8); part(shead, sph(.032, 8, 6), mat(0x151515), 0, .0, .1, 1, .7, 1);
   group.add(swan);
-  const wakeMat = new THREE.MeshBasicMaterial({ color: 0xe8f6ff, transparent: true, opacity: .3, depthWrite: false, side: THREE.DoubleSide });
-  const mkWake = (parentObj, z) => { const w = new THREE.Mesh(new THREE.RingGeometry(.3, .38, 24), wakeMat.clone()); w.rotation.x = -Math.PI / 2; w.position.set(0, .0, z); parentObj.add(w); return w; };
-  const swanWakes = [mkWake(swan, -.6), mkWake(swan, -.6)];
+  // Animal wakes are generated by the shared GPU water simulation; avoid detached white ring meshes.
   const ducks = [0, 1].map(i => {
     const d = new THREE.Group(), f = mat(0xfbfaf4, .65), bill = mat(0xf2a516, .5);
     part(d, sph(.2), f, 0, .18, 0, .8, .72, 1.3); part(d, sph(.1), f, 0, .36, .2); const b = part(d, new THREE.ConeGeometry(.04, .13, 6), bill, 0, .35, .32); b.rotation.x = Math.PI / 2; b.scale.set(1.5, 1, .55);
     part(d, sph(.015, 6, 4), mat(0x111111), .06, .39, .27); const t = part(d, new THREE.ConeGeometry(.07, .18, 5), f, 0, .26, -.32); t.rotation.x = -Math.PI / 2 + .7;
     [-1, 1].forEach(s => { const w = part(d, sph(.12), f, s * .17, .22, -.04, .25, .6, 1.4); w.rotation.z = s * .1; });
-    group.add(d); return { g: d, wake: mkWake(d, -.34), phase: i * 3.1, dive: 0 };
+    group.add(d); return { g: d, phase: i * 3.1, dive: 0, waterWakeInitialized: false, waterWakeCooldown: 0 };
   });
 
   // dragonflies
@@ -133,7 +216,16 @@ export function buildPond(parent, { colliders, nature, mobile = false, reduced =
   const kTail = part(kBody, new THREE.ConeGeometry(.04, .12, 5), blue, 0, -.07, -.12); kTail.rotation.x = -Math.PI / 2 + .8;
   const kWings = [-1, 1].map(s => { const w = new THREE.Group(); w.position.set(s * .06, .02, 0); kBody.add(w); const p = part(w, sph(.07), blue, s * .07, 0, -.01, 1.1, .12, 1.7); p.castShadow = false; return { w, s }; });
   const kFish = part(kBody, sph(.03), mat(0xd7dde2, .4), 0, -.02, .2, .5, .5, 2.2); kFish.visible = false;
-  const splash = new THREE.Mesh(new THREE.RingGeometry(.15, .22, 24), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide })); splash.rotation.x = -Math.PI / 2; group.add(splash);
+  const splashRingMaterial = new THREE.MeshBasicMaterial({ color: 0x9bdce8, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
+  const splash = new THREE.Mesh(new THREE.RingGeometry(.14, .22, 32), splashRingMaterial);
+  splash.rotation.x = -Math.PI / 2; splash.visible = false; splash.renderOrder = 4; group.add(splash);
+  const splashDropGeometry = new THREE.SphereGeometry(.018, 7, 5);
+  const splashDrops = Array.from({ length: mobile ? 6 : 10 }, () => {
+    const material = new THREE.MeshBasicMaterial({ color: 0xb8e9f0, transparent: true, opacity: 0, depthWrite: false });
+    const mesh = new THREE.Mesh(splashDropGeometry, material);
+    mesh.visible = false; mesh.renderOrder = 5; group.add(mesh);
+    return { mesh, velocity: new THREE.Vector3(), age: 0, life: .58 };
+  });
   const perchPos = new THREE.Vector3(PERCH.x, PERCH.y + .02, PERCH.z), faceYaw = Math.atan2(POND.x - PERCH.x, POND.z - PERCH.z);
   let kState = 'perch', kT = 0, kNext = 6, kTarget = new THREE.Vector3(), kYaw = faceYaw;
 
@@ -151,25 +243,198 @@ export function buildPond(parent, { colliders, nature, mobile = false, reduced =
   if (nature) nature.plantTree('oak', PICNIC.x + 3.2, PICNIC.z + .6, 1.5);
 
   const egretState = { next: 8, t: -1 };
-  function update(time, dt, on, camPos, sky) {
-    updateWater(waters, time, 1 - on, camPos, sky, reduced);
+  let rainImpactAccumulator = 0, swanWakeCooldown = 0, swanWakeInitialized = false;
+  let playerRippleCooldown = 0, reflectionReadyLogged = false;
+
+  function emitFallbackRipple(x, z, strength, radius) {
+    if (waterSimulation.supported) return;
+    const ripple = fallbackRipples[fallbackRippleCursor++ % fallbackRipples.length];
+    ripple.age = 0; ripple.life = .72 + Math.min(.5, Math.abs(strength) * .25);
+    ripple.radius = Math.max(.12, radius); ripple.strength = Math.min(1.2, Math.abs(strength));
+    ripple.mesh.position.set(x, -.012, z);
+    ripple.mesh.scale.setScalar(.5);
+    ripple.mesh.material.opacity = .12 + ripple.strength * .08;
+    ripple.mesh.visible = true;
+  }
+
+  function updateFallbackRipples(dt) {
+    if (waterSimulation.supported) return;
+    for (const ripple of fallbackRipples) {
+      if (!ripple.mesh.visible) continue;
+      ripple.age += dt;
+      const t = clamp(ripple.age / ripple.life, 0, 1);
+      ripple.mesh.scale.setScalar(.5 + t * ripple.radius * 5.5);
+      ripple.mesh.material.opacity = (.12 + ripple.strength * .08) * (1 - t) * (1 - t);
+      if (t >= 1) ripple.mesh.visible = false;
+    }
+  }
+
+  function triggerSplash(x, z, strength = .85) {
+    addWaterImpulse(x, z, strength, .34);
+    splash.position.set(x, -.012, z);
+    splash.scale.setScalar(.72);
+    splash.userData.age = 0;
+    splash.visible = true;
+    splashRingMaterial.opacity = .24;
+    for (let i = 0; i < splashDrops.length; i++) {
+      const drop = splashDrops[i];
+      const angle = rnd() * TAU;
+      const horizontalSpeed = .35 + rnd() * .95;
+      drop.age = 0;
+      drop.life = .42 + rnd() * .28;
+      drop.velocity.set(Math.cos(angle) * horizontalSpeed, .62 + rnd() * .82, Math.sin(angle) * horizontalSpeed);
+      drop.mesh.position.set(x, -.014, z);
+      drop.mesh.scale.setScalar(.65 + rnd() * .9);
+      drop.mesh.material.opacity = .72;
+      drop.mesh.visible = true;
+    }
+  }
+
+  function updateSplash(dt) {
+    if (splash.visible) {
+      splash.userData.age += dt;
+      const age = splash.userData.age;
+      const t = clamp(age / .72, 0, 1);
+      splash.scale.setScalar(.72 + t * 2.5);
+      splashRingMaterial.opacity = .24 * (1 - t) * (1 - t);
+      if (t >= 1) splash.visible = false;
+    }
+    for (const drop of splashDrops) {
+      if (!drop.mesh.visible) continue;
+      drop.age += dt;
+      drop.velocity.y -= 3.4 * dt;
+      drop.mesh.position.addScaledVector(drop.velocity, dt);
+      drop.mesh.material.opacity = .72 * (1 - clamp(drop.age / drop.life, 0, 1));
+      if (drop.age >= drop.life || drop.mesh.position.y < -.025) drop.mesh.visible = false;
+    }
+  }
+
+  function update(time, dt, on, camPos, sky, weatherState = null, gust = 0, playerState = null) {
+    updateWater(waters, time, 1 - on, camPos, sky, reduced, (weatherState?.wind ?? .25) + gust);
     wind.userData.setTime(reduced ? 0 : time); reedMat.userData.setTime(reduced ? 0 : time);
     const day = on < .55, T = reduced ? 0 : time;
+    const windStrength = clamp((weatherState?.wind ?? .25) + gust, 0, 1.8);
+    const samplePondWave = (x, z, waveTime = T) => sampleSurfaceWave(x, z, waveTime, windStrength) + waterSimulation.sampleSurfaceHeight(x, z);
+    playerRippleCooldown = Math.max(0, playerRippleCooldown - dt);
+
+    // A moving player close to the shoreline disturbs the nearest water edge.
+    if (playerState?.active && playerState.grounded && !playerState.inWater && playerState.speed > .35 && playerRippleCooldown <= 0) {
+      const edge = measurePondEdge({ x: playerState.x, z: playerState.z, centerX: POND.x, centerZ: POND.z, radiusX: POND.rx, radiusZ: POND.rz, edgeFunction: edgeF });
+      const strength = playerShoreRippleStrength(playerState.speed, edge.distance, 1.35);
+      if (strength > 0) {
+        const point = pondPt(edge.angle, .975);
+        addWaterImpulse(point.x, point.z, strength, .12);
+        playerRippleCooldown = .24;
+      }
+    }
+
+    // Lily pads and lotus follow the low-frequency water motion without GPU readback.
+    for (let i = 0; i < padAnchors.length; i++) {
+      const a = padAnchors[i], wave = samplePondWave(a.x, a.z, T + a.phase);
+      o.position.set(a.x, -.012 + wave, a.z);
+      o.rotation.set(Math.sin(T * .7 + a.phase) * .018, a.yaw, Math.cos(T * .63 + a.phase) * .018);
+      o.scale.setScalar(a.scale); o.updateMatrix(); pads.setMatrixAt(i, o.matrix);
+    }
+    pads.instanceMatrix.needsUpdate = true;
+    for (let i = 0; i < lotusAnchors.length; i++) {
+      const a = lotusAnchors[i], wave = samplePondWave(a.x, a.z, T + a.phase);
+      o.position.set(a.x, -.005 + wave, a.z);
+      o.rotation.set(Math.sin(T * .7 + a.phase) * .018, a.yaw, Math.cos(T * .63 + a.phase) * .018);
+      o.scale.setScalar(a.scale); o.updateMatrix(); lotus.setMatrixAt(i, o.matrix);
+    }
+    lotus.instanceMatrix.needsUpdate = true;
+
+    // Floating leaves use buoyancy, water drag and wind/current forces.
+    for (let i = 0; i < leafBodies.length; i++) {
+      const body = leafBodies[i];
+      body.impulseCooldown = Math.max(0, body.impulseCooldown - dt);
+      const phase = body.seed * TAU;
+      const surfaceY = -.03 + samplePondWave(body.x, body.z, T);
+      const currentX = Math.sin(T * .11 + phase) * .018;
+      const currentZ = Math.cos(T * .09 + phase) * .013;
+      const result = stepFloatingBody(body, dt, {
+        surfaceY, currentX, currentZ,
+        windX: Math.sin(T * .17 + phase) * windStrength,
+        windZ: Math.cos(T * .13 + phase) * windStrength * .55,
+      });
+      const nx = (body.x - POND.x) / POND.rx, nz = (body.z - POND.z) / POND.rz;
+      const distance = Math.hypot(nx, nz), angle = Math.atan2(nz, nx), limit = edgeF(angle) * .82;
+      if (distance > limit) {
+        const scale = limit / Math.max(distance, 1e-5);
+        body.x = POND.x + nx * scale * POND.rx;
+        body.z = POND.z + nz * scale * POND.rz;
+        const normalLength = Math.hypot(nx, nz) || 1;
+        const normalX = nx / normalLength, normalZ = nz / normalLength;
+        const outward = body.vx * normalX + body.vz * normalZ;
+        if (outward > 0) { body.vx -= normalX * outward * 1.35; body.vz -= normalZ * outward * 1.35; }
+      }
+      if (result.speed > .24 && body.impulseCooldown <= 0) {
+        addWaterImpulse(body.x, body.z, Math.min(.13, result.speed * .11), .13);
+        body.impulseCooldown = .45;
+      }
+      o.position.set(body.x, body.y, body.z);
+      o.rotation.set(clamp(body.vz * .025, -.08, .08), body.yaw, clamp(-body.vx * .025, -.08, .08));
+      o.scale.setScalar(body.scale); o.updateMatrix(); floatingLeaves.setMatrixAt(i, o.matrix);
+    }
+    floatingLeaves.instanceMatrix.needsUpdate = true;
+
+    // A small, bounded subset of raindrops becomes physical wave impulses.
+    const rainLevel = clamp(weatherState?.rain ?? 0, 0, 1.5);
+    rainImpactAccumulator = Math.min(2.5, rainImpactAccumulator + dt * rainLevel * (mobile ? 2.4 : 4.2));
+    let rainEvents = 0;
+    while (rainImpactAccumulator >= 1 && rainEvents < 3) {
+      const p = pondPt(rnd() * TAU, Math.sqrt(rnd()) * .82);
+      addWaterImpulse(p.x, p.z, .24 + rainLevel * .12, .10 + rnd() * .035);
+      rainImpactAccumulator -= 1; rainEvents++;
+    }
     // egret
     neck.rotation.x = Math.sin(T * .9) * .05; head.rotation.y = Math.sin(T * .35) * .4;
     if (!reduced) { egretState.next -= dt; if (egretState.next < 0 && egretState.t < 0) egretState.t = 0; }
     if (egretState.t >= 0) { egretState.t += dt; const u = egretState.t; neck.rotation.x = (u < .35 ? u / .35 : u < .6 ? 1 : 1 - (u - .6) / .7) * 1.0; if (u > 1.3) { egretState.t = -1; egretState.next = 12 + rnd() * 10; } }
     // swan
+    const previousSwanX = swan.position.x, previousSwanZ = swan.position.z;
     const sa = T * .14, sp = pondPt(sa, .6), sq = pondPt(sa + .02, .6);
-    swan.position.set(sp.x, -.02 + Math.sin(T * 1.7) * .01, sp.z); swan.rotation.y = Math.atan2(sq.x - sp.x, sq.z - sp.z); swan.rotation.z = Math.sin(T * 1.2) * .02;
+    const swanWave = samplePondWave(sp.x, sp.z, T);
+    swan.position.set(sp.x, -.02 + swanWave + Math.sin(T * 1.7) * .006, sp.z);
+    swan.rotation.y = Math.atan2(sq.x - sp.x, sq.z - sp.z); swan.rotation.z = Math.sin(T * 1.2) * .02;
+    if (swanWakeInitialized) {
+      swanWakeCooldown = Math.max(0, swanWakeCooldown - dt);
+      const wake = getWakePoint(sp.x, sp.z, previousSwanX, previousSwanZ, .42);
+      const speed = wake ? wake.distance / Math.max(dt, .001) : 0;
+      if (swanWakeCooldown <= 0 && speed > .08 && wake) {
+        const strength = clamp(.045 + speed * .12, .045, .18);
+        const sideX = -wake.directionZ, sideZ = wake.directionX;
+        addWaterImpulse(wake.x, wake.z, strength, .22);
+        addWaterImpulse(wake.x + sideX * .14, wake.z + sideZ * .14, strength * .46, .15);
+        addWaterImpulse(wake.x - sideX * .14, wake.z - sideZ * .14, strength * .46, .15);
+        swanWakeCooldown = .22;
+      }
+    } else swanWakeInitialized = true;
     sneck.rotation.x = Math.sin(T * .8) * .06; shead.rotation.x = .1 + Math.sin(T * .5) * .08;
-    swanWakes.forEach((w, i) => { const u = ((T * .6 + i * .5) % 1); w.scale.setScalar(1 + u * 2.4); w.material.opacity = .32 * (1 - u); });
     ducks.forEach((d, i) => {
+      const previousX = d.g.position.x, previousZ = d.g.position.z;
       const a = -T * (.2 + i * .05) + d.phase, p = pondPt(a, .42 + i * .12), q = pondPt(a - .02, .42 + i * .12);
-      d.g.position.set(p.x, -.03 + Math.sin(T * 2 + d.phase) * .008, p.z); d.g.rotation.y = Math.atan2(p.x - q.x, p.z - q.z);
-      d.dive = Math.max(0, d.dive - dt); if (!reduced && d.dive <= 0 && Math.sin(T * .4 + d.phase * 2) > .985) d.dive = 1.1;
+      const wave = samplePondWave(p.x, p.z, T);
+      d.g.position.set(p.x, -.03 + wave + Math.sin(T * 2 + d.phase) * .005, p.z);
+      d.g.rotation.y = Math.atan2(p.x - q.x, p.z - q.z);
+      if (d.waterWakeInitialized) {
+        d.waterWakeCooldown = Math.max(0, (d.waterWakeCooldown || 0) - dt);
+        const wake = getWakePoint(p.x, p.z, previousX, previousZ, .30);
+        const speed = wake ? wake.distance / Math.max(dt, .001) : 0;
+        if (d.waterWakeCooldown <= 0 && speed > .08 && wake) {
+          const strength = clamp(.035 + speed * .085, .035, .13);
+          const sideX = -wake.directionZ, sideZ = wake.directionX;
+          addWaterImpulse(wake.x, wake.z, strength, .19);
+          addWaterImpulse(wake.x + sideX * .11, wake.z + sideZ * .11, strength * .42, .13);
+          addWaterImpulse(wake.x - sideX * .11, wake.z - sideZ * .11, strength * .42, .13);
+          d.waterWakeCooldown = .26;
+        }
+      } else d.waterWakeInitialized = true;
+      const wasDiving = d.dive > 0;
+      d.dive = Math.max(0, d.dive - dt);
+      if (!reduced && d.dive <= 0 && Math.sin(T * .4 + d.phase * 2) > .985) d.dive = 1.1;
+      if (!wasDiving && d.dive > 0) addWaterImpulse(p.x, p.z, .42, .31);
       d.g.rotation.x = d.dive > 0 ? Math.sin((1.1 - d.dive) / 1.1 * Math.PI) * .75 : 0;
-      const u = ((T * .7 + i * .4) % 1); d.wake.scale.setScalar(1 + u * 1.8); d.wake.material.opacity = .26 * (1 - u);
     });
     // dragonflies
     flies.forEach(f => {
@@ -191,12 +456,49 @@ export function buildPond(parent, { colliders, nature, mobile = false, reduced =
       kf.position.lerpVectors(from, to, u); kf.position.y += Math.sin(u * Math.PI) * (kState === 'out' ? .55 : .9);
       const dx = kf.position.x - px, dz = kf.position.z - pz; if (dx * dx + dz * dz > 1e-8) kYaw = Math.atan2(dx, dz);
       kf.rotation.set(kState === 'out' ? .5 * u : -.3, kYaw, 0); kWings.forEach(w => { w.w.scale.set(1, 1, 1); w.w.rotation.z = w.s * Math.sin(T * 45) * .9; });
-      if (kState === 'out' && u >= 1) { kState = 'back'; kT = 0; splash.position.set(kTarget.x, -.02, kTarget.z); splash.userData.t = 0; kFish.visible = rnd() < .75; }
+      if (kState === 'out' && u >= 1) { kState = 'back'; kT = 0; kFish.visible = rnd() < .75; triggerSplash(kTarget.x, kTarget.z, 1.05); }
       else if (kState === 'back' && u >= 1) { kState = 'perch'; kNext = 10 + rnd() * 12; }
     }
-    if (splash.userData.t !== undefined && splash.userData.t < 1) { splash.userData.t += dt * 1.4; const s = splash.userData.t; splash.scale.setScalar(1 + s * 3); splash.material.opacity = .5 * (1 - s); }
+    updateSplash(dt);
+    updateFallbackRipples(dt);
     // steam
     steam.forEach((s, i) => { const u = ((T * .35 + i * .25) % 1); s.position.set(.12 + Math.sin(T + i) * .02, .86 + u * .45, .05); s.material.opacity = .22 * Math.sin(u * Math.PI) * (day ? .7 : 1); s.scale.setScalar(.12 + u * .22); });
+
+    waterSimulation.step(dt);
+    if (waterSimulation.supported) {
+      water.uniforms.uWaveMap.value = waterSimulation.texture;
+      water.uniforms.uWaveEnabled.value = 1;
+    } else {
+      water.uniforms.uWaveMap.value = fallbackWaveTexture;
+      water.uniforms.uWaveEnabled.value = 0;
+    }
+    const reflectionReady = reflection.update(time, POND.x, POND.z);
+    water.uniforms.uEnvEnabled.value = reflectionReady ? 1 : 0;
+    if (reflectionReady && !reflectionReadyLogged) {
+      console.info('[LEMONVERSE] Pond environment reflection capture ready.');
+      reflectionReadyLogged = true;
+    }
   }
-  return { update };
+  function isInsideWater(x, z) {
+    const nx = (x - POND.x) / POND.rx, nz = (z - POND.z) / POND.rz;
+    return Math.hypot(nx, nz) <= edgeF(Math.atan2(nz, nx));
+  }
+  function addWaterImpulse(x, z, strength = 1, radius = .28) {
+    if (!isInsideWater(x, z)) return false;
+    if (waterSimulation.supported) return waterSimulation.addImpulse(x, z, strength, radius);
+    emitFallbackRipple(x, z, strength, radius);
+    return true;
+  }
+  function dispose() {
+    waterSimulation.dispose();
+    reflection.dispose();
+    pondMask.dispose();
+    splashDropGeometry.dispose();
+    splashRingMaterial.dispose();
+    fallbackRippleGeometry.dispose();
+    fallbackRippleMaterial.dispose();
+    for (const ripple of fallbackRipples) ripple.mesh.material.dispose();
+    for (const drop of splashDrops) drop.mesh.material.dispose();
+  }
+  return { update, addWaterImpulse, triggerSplash, isInsideWater, dispose, waterSimulation, reflection };
 }
