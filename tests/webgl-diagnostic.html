@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>LEMONVERSE WebGL Diagnostic</title>
+  <style>
+    body{margin:0;padding:32px;background:#101724;color:#edf3fa;font:15px/1.6 system-ui,sans-serif}
+    main{max-width:760px;margin:auto}h1{font-size:28px}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#1a2433;border:1px solid #354253;border-radius:8px;padding:18px;color:#cfe3ee}
+    .ok{color:#8ee0a1}.bad{color:#ffad9e}
+  </style>
+</head>
+<body>
+  <main>
+    <h1>LEMONVERSE · WebGL diagnostic</h1>
+    <p>This page checks whether the current browser can create the WebGL2 context required by Three.js r180.</p>
+    <pre id="result">Checking…</pre>
+  </main>
+  <script>
+    const out = document.getElementById('result');
+    const canvas = document.createElement('canvas');
+    let gl = null;
+    try { gl = canvas.getContext('webgl2', { antialias: false, failIfMajorPerformanceCaveat: false }); }
+    catch (error) { out.textContent = `${error.name}: ${error.message}`; out.className = 'bad'; }
+    if (gl) {
+      const debug = gl.getExtension('WEBGL_debug_renderer_info');
+      const vendor = debug ? gl.getParameter(debug.UNMASKED_VENDOR_WEBGL) : gl.getParameter(gl.VENDOR);
+      const renderer = debug ? gl.getParameter(debug.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+      out.className = 'ok';
+      out.textContent = `PASS: WebGL2 context created.\nVendor: ${vendor}\nRenderer: ${renderer}\nVersion: ${gl.getParameter(gl.VERSION)}\n\nThe browser supports the graphics API required by Three.js. If the main app still falls back, inspect the startup error shown on its fallback screen.`;
+    } else if (!out.textContent.includes(':')) {
+      out.className = 'bad';
+      out.textContent = 'FAIL: WebGL2 context could not be created.\n\nCheck Chrome hardware acceleration, GPU driver status, and chrome://gpu. Three.js r180 requires WebGL2.';
+    }
+  </script>
+</body>
+</html>

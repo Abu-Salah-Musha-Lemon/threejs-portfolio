@@ -48,6 +48,14 @@ export function getWakePoint(currentX, currentZ, previousX, previousZ, trailDist
   };
 }
 
+/** Smoothly submerge the player below the water surface during the non-swimming recovery sequence. */
+export function waterEntrySubmergeOffset(progress, depth = 3.45, sinkFraction = 0.32) {
+  if (!Number.isFinite(progress) || !Number.isFinite(depth) || !Number.isFinite(sinkFraction) || depth < 0 || sinkFraction <= 0) return 0;
+  const t = clamp(progress / sinkFraction, 0, 1);
+  const eased = t * t * (3 - 2 * t);
+  return t <= 0 ? 0 : -depth * eased;
+}
+
 /** Only a descending landing inside the pond should trigger the water-entry event. */
 export function shouldTriggerWaterEntry({ justLanded, insideWater, impactSpeed, cooldown = 0 }) {
   return Boolean(justLanded && insideWater && Number.isFinite(impactSpeed) && impactSpeed > 0.65 && cooldown <= 0);

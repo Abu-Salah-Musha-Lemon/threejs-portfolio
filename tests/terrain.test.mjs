@@ -1,11 +1,25 @@
 import assert from 'node:assert/strict';
-import { STREAM_SAMPLES as S, TOWER_SITES as T, BRIDGE as B, LOOKOUT as L, SPRING, groundHeight, terrainBlocked } from '../src/terrain.js';
+import { STREAM_SAMPLES as S, TOWER_SITES as T, BRIDGE as B, LOOKOUT as L, SPRING, WATERFALL_LIP, SPRING_SPILLWAY_WIDTH, SPRING_BOULDERS, STREAM_POINTS, groundHeight, terrainBlocked } from '../src/terrain.js';
 
 const rim = (p) => Math.hypot(p.x, p.z);
 // Everything stays on the island (top radius 38).
 assert.ok(S.every(p => rim(p) < 37.8), 'stream inside island');
 assert.ok(Math.hypot(L.x, L.z) + L.r < 37, 'lookout inside island');
 assert.ok(Math.hypot(SPRING.x, SPRING.z) < 38.5);
+assert.ok(WATERFALL_LIP.radius > 38, 'waterfall curtain begins beyond the island top edge');
+assert.ok(WATERFALL_LIP.radius < 40, 'waterfall lip remains close to the island rim');
+assert.ok(SPRING_SPILLWAY_WIDTH >= 1.3, 'spring spillway remains visibly wider than a narrow trickle');
+const sourceTangent = { x: STREAM_POINTS[1][0] - STREAM_POINTS[0][0], z: STREAM_POINTS[1][1] - STREAM_POINTS[0][1] };
+const tangentLength = Math.hypot(sourceTangent.x, sourceTangent.z);
+sourceTangent.x /= tangentLength; sourceTangent.z /= tangentLength;
+const sourceSide = { x: -sourceTangent.z, z: sourceTangent.x };
+const sourceLip = { x: STREAM_POINTS[0][0] - sourceTangent.x * 1.55, z: STREAM_POINTS[0][1] - sourceTangent.z * 1.55 };
+for (const [along, lateral, radius] of SPRING_BOULDERS) {
+  const x = sourceLip.x + sourceTangent.x * along + sourceSide.x * lateral;
+  const z = sourceLip.z + sourceTangent.z * along + sourceSide.z * lateral;
+  assert.ok(Math.hypot(x, z) < 38, 'spring boulder remains on the island top');
+  assert.ok(Math.abs(lateral) - radius >= SPRING_SPILLWAY_WIDTH / 2, 'spring boulder does not overlap the central spillway');
+}
 // Obelisks keep clear of the water.
 for (const t of T) for (const p of S) assert.ok(Math.hypot(p.x - t.x, p.z - t.z) > 2.8, 'tower too close to stream');
 // Bridge: arched in the middle, low at the ends, flat ground elsewhere.

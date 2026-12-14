@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { measurePondEdge, playerShoreRippleStrength, shouldTriggerWaterEntry, getWakePoint } from '../src/water/PondInteraction.js';
+import { measurePondEdge, playerShoreRippleStrength, shouldTriggerWaterEntry, getWakePoint, waterEntrySubmergeOffset } from '../src/water/PondInteraction.js';
 import { enqueueWaterImpulse } from '../src/water/WaterImpulseQueue.js';
 
 const circleEdge = () => 1;
@@ -47,5 +47,12 @@ assert.equal(wake.directionX, 1);
 assert.equal(wake.directionZ, 0);
 const stillWake = getWakePoint(2, 3, 2, 3, 0.4);
 assert.deepEqual(stillWake, { x: 2, z: 3, directionX: 0, directionZ: 0, distance: 0 });
+
+
+// The non-swimming water-entry sequence visibly submerges the full character.
+assert.equal(waterEntrySubmergeOffset(0), 0, 'entry begins at the water surface');
+assert.ok(waterEntrySubmergeOffset(0.16) < -1.5, 'player is already substantially submerged halfway through the sink phase');
+assert.ok(Math.abs(waterEntrySubmergeOffset(0.32) + 3.45) < 1e-9, 'player fully submerges below the character height');
+assert.ok(Math.abs(waterEntrySubmergeOffset(1) + 3.45) < 1e-9, 'player remains submerged during the recovery hold');
 
 console.log('pond interaction tests passed');

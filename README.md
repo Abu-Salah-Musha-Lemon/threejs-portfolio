@@ -110,3 +110,10 @@ LEMONVERSE-ASM-Lemon-3D-Portfolio/
 ## Credits
 
 Design and implementation: LEMONVERSE interactive portfolio project. Professional information and project ownership are attributed to Abu Salah Musha Lemon. Original procedural Three.js artwork created for this portfolio, not taken from other developers' websites.
+
+## Mission HUD panel
+
+- The mission panel is compact and collapsed by default on desktop and mobile.
+- Click the `MISSION 00/04` bar to expand the four station shortcuts; click again to collapse.
+- The expanded/collapsed preference is saved locally in the browser (`lemonverse-mission-panel`).
+- The HUD intentionally omits the large mission headline and explanatory paragraph to keep the 3D world unobstructed.

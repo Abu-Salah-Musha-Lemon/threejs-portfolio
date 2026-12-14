@@ -8,7 +8,7 @@
     "dev": "vite --host 0.0.0.0",
     "build": "vite build",
     "preview": "vite preview --host 0.0.0.0",
-    "test": "node tests/collision.test.mjs && node tests/terrain.test.mjs && node tests/weather.test.mjs && node tests/water-physics.test.mjs && node tests/pond-interaction.test.mjs && node tests/water-surface-events.test.mjs",
+    "test": "node tests/collision.test.mjs && node tests/terrain.test.mjs && node tests/weather.test.mjs && node tests/water-physics.test.mjs && node tests/pond-interaction.test.mjs && node tests/water-surface-events.test.mjs && node tests/stream-flow.test.mjs && node tests/waterfall-modules.test.mjs && node tests/spring-source-cliff.test.mjs && node tests/waterfall-scenic-environment.test.mjs && node tests/waterfall-enhancement.test.mjs && node tests/spring-cove-modules.test.mjs && node tests/mission-panel.test.mjs",
     "test:e2e": "python3 tests/e2e_smoke.py"
   },
   "dependencies": {
