@@ -9,14 +9,25 @@ export const WATERFALL_TREE_LAYOUT = Object.freeze([
   { x: 24.0, z: -15.7, scale: 0.78, height: 5.4, radius: 1.9, seed: 41 },
   { x: 12.0, z: -29.0, scale: 0.72, height: 5.0, radius: 1.75, seed: 53 },
 ]);
+
 export function createTropicalTreeCluster({ parent, colliders = [], mobile = false, layout = WATERFALL_TREE_LAYOUT } = {}) {
-  const group = new THREE.Group(); group.name = 'WaterfallTropicalTreeCluster'; parent.add(group);
+  const group = new THREE.Group();
+  group.name = 'WaterfallTropicalTreeCluster';
+  parent.add(group);
+  const animatedTrees = [];
   layout.forEach((item, index) => {
     const tree = createTropicalCanopyTree({ height: item.height, canopyRadius: item.radius, seed: item.seed, mobile });
     tree.name = `WaterfallTree_${index + 1}`;
-    tree.position.set(item.x, 0, item.z); tree.scale.setScalar(item.scale); tree.rotation.y = index * 0.71;
+    tree.position.set(item.x, 0, item.z);
+    tree.scale.setScalar(item.scale);
+    tree.rotation.y = index * 0.71;
     group.add(tree);
+    animatedTrees.push(tree);
     colliders.push({ t: 'c', x: item.x, z: item.z, r: 0.42 * item.scale });
   });
+  group.userData.update = (time, wind = 0.35, reduced = false) => {
+    animatedTrees.forEach((tree) => tree.userData.updateWind?.(time, wind, reduced));
+  };
+  group.userData.animatedTrees = animatedTrees;
   return group;
 }

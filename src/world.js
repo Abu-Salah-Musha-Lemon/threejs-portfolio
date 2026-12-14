@@ -405,7 +405,7 @@ export function createWorld(container,{onStationClick=()=>{}}={}){
     weather.update(d,time,player.pivot.position,camera,on<.55);
     const gust=weather.gust();
     const weatherState=weather.state();
-    lamps.update(Math.max(on,atmosphere.storm*.7),player.pivot.position,time);nature.update(time,on,gust);terrain.update(time,on,camera.position,scene.fog.color);
+    lamps.update(Math.max(on,atmosphere.storm*.7),player.pivot.position,time);nature.update(time,on,gust);terrain.update(time,on,camera.position,scene.fog.color,gust);
     animals.update(time,d,on,player.pivot.position);
     headlamp.intensity=lerp(headlamp.intensity,5*on,Math.min(1,d*4));
     if(!REDUCED_MOTION)animated.forEach(a=>a.tick(time,d));

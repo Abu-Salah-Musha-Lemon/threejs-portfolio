@@ -36,6 +36,7 @@ export function createWaterfallForest({ parent, lip, outward, side, colliders = 
 
   const resolved = resolveWaterfallForestLayout(lip, outward, side, layout);
   const visibleTrees = mobile ? resolved.slice(0, 8) : resolved;
+  const animatedTrees = [];
   visibleTrees.forEach((item, index) => {
     const tree = createTropicalCanopyTree({
       height: item.height,
@@ -50,8 +51,13 @@ export function createWaterfallForest({ parent, lip, outward, side, colliders = 
     tree.scale.setScalar(item.scale);
     tree.rotation.y = index * 0.63;
     group.add(tree);
+    animatedTrees.push(tree);
     colliders.push({ t: 'c', x: item.x, z: item.z, r: 0.58 * item.scale });
   });
 
+  group.userData.update = (time, wind = 0.35, reduced = false) => {
+    animatedTrees.forEach((tree) => tree.userData.updateWind?.(time, wind, reduced));
+  };
+  group.userData.animatedTrees = animatedTrees;
   return group;
 }

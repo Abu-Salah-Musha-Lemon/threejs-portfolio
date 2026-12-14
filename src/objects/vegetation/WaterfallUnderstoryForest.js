@@ -22,6 +22,7 @@ export function createWaterfallUnderstoryForest({ parent, lip, outward, side, co
   const group = new THREE.Group(); group.name = 'WaterfallUnderstoryForest'; parent.add(group);
   const resolved = resolveWaterfallUnderstoryLayout(lip, outward, side, layout);
   const visible = mobile ? resolved.slice(0, 5) : resolved;
+  const animatedTrees = [];
   visible.forEach((item, index) => {
     const tree = createTropicalCanopyTree({
       height: item.height,
@@ -36,7 +37,12 @@ export function createWaterfallUnderstoryForest({ parent, lip, outward, side, co
     tree.scale.setScalar(item.scale);
     tree.rotation.y = index * 0.81 + 0.2;
     group.add(tree);
+    animatedTrees.push(tree);
     colliders.push({ t: 'c', x: item.x, z: item.z, r: 0.46 * item.scale });
   });
+  group.userData.update = (time, wind = 0.35, reduced = false) => {
+    animatedTrees.forEach((tree) => tree.userData.updateWind?.(time, wind, reduced));
+  };
+  group.userData.animatedTrees = animatedTrees;
   return group;
 }

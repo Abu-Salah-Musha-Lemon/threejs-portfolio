@@ -50,7 +50,7 @@ export function buildWaterfallZone(parent, {
 
   const source = createWaterfallSource({ parent: group, streamPoints, springCenter, colliders, mobile, random });
   materials.push(...source.materials);
-  buildSpringCove({ parent: group, lip: source.springLip, outward: source.direction, side: new THREE.Vector3(-source.direction.z, 0, source.direction.x), colliders, mobile });
+  const springCove = buildSpringCove({ parent: group, lip: source.springLip, outward: source.direction, side: new THREE.Vector3(-source.direction.z, 0, source.direction.x), colliders, mobile });
 
   const streamEnd = streamSamples.at(-1);
   const lipData = createWaterfallLip(streamEnd, { rimOffset: config.rimOffset });
@@ -95,23 +95,29 @@ export function buildWaterfallZone(parent, {
 
   // Lush environment is placed relative to the waterfall direction, not fixed
   // world coordinates. Each tree, plant family, cliff and vine has its own file.
+  let waterfallForest = null;
+  let waterfallUnderstory = null;
+  let waterfallFerns = null;
+  let waterfallBroadleaf = null;
+  let waterfallReeds = null;
+  let waterfallVines = null;
   if (config.vegetationEnabled) {
-    createWaterfallForest({ parent: group, lip, outward, side, colliders, mobile });
-    createWaterfallUnderstoryForest({ parent: group, lip, outward, side, colliders, mobile });
-    createWaterfallVines({ parent: group, lip, outward, side, mobile });
+    waterfallForest = createWaterfallForest({ parent: group, lip, outward, side, colliders, mobile });
+    waterfallUnderstory = createWaterfallUnderstoryForest({ parent: group, lip, outward, side, colliders, mobile });
+    waterfallVines = createWaterfallVines({ parent: group, lip, outward, side, mobile });
     const at = (depth, lateral) => {
       const p = lip.clone().addScaledVector(outward, -depth).addScaledVector(side, lateral);
       return [p.x, p.z];
     };
-    createFernPatch({
+    waterfallFerns = createFernPatch({
       parent: group, mobile,
       positions: [at(1.8, -7.6), at(1.8, 7.6), at(3.6, -8.8), at(3.6, 8.8), at(5.2, -10.2), at(5.2, 10.2), at(7.0, 11.8)],
     });
-    createBroadleafPatch({
+    waterfallBroadleaf = createBroadleafPatch({
       parent: group, mobile,
       positions: [at(2.4, -8.8), at(2.4, 8.8), at(4.6, -10.0), at(4.6, 10.0), at(7.2, 12.0), at(9.5, 13.0)],
     });
-    createReedsPatch({
+    waterfallReeds = createReedsPatch({
       parent: group, mobile,
       positions: [at(0.9, -3.4), at(0.9, 3.4), at(2.8, -4.2), at(2.8, 4.2)],
     });
@@ -122,12 +128,19 @@ export function buildWaterfallZone(parent, {
   }
 
   let previousTime = null;
-  function update(time, day, reducedMotion = reduced) {
+  function update(time, day, reducedMotion = reduced, wind = 0.35) {
     const delta = previousTime === null ? 0 : Math.max(0, Math.min(0.05, time - previousTime));
     previousTime = time;
     foam.update(time, day, reducedMotion);
     mist.update(time, day, reducedMotion);
     spray.update(delta, day, reducedMotion);
+    springCove.userData.update?.(time, wind, reducedMotion);
+    waterfallForest?.userData.update?.(time, wind, reducedMotion);
+    waterfallUnderstory?.userData.update?.(time, wind, reducedMotion);
+    waterfallFerns?.userData.update?.(time, wind, reducedMotion);
+    waterfallBroadleaf?.userData.update?.(time, wind, reducedMotion);
+    waterfallReeds?.userData.update?.(time, wind, reducedMotion);
+    waterfallVines?.userData.update?.(time, wind, reducedMotion);
   }
 
   return {

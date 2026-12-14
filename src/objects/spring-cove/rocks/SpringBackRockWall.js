@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { SPRING_COVE_CONFIG } from '../SpringCoveConfig.js';
+import { createDetailedSpringRock, createSpringRockMaterial } from './SpringRockFactory.js';
 
 export const SPRING_BACK_ROCK_WALL_LAYOUT = Object.freeze([
   { depth: 2.1, lateral: -4.2, y: 1.8, radius: 1.25, scale: [1.7, 1.8, 1.25] },
@@ -13,16 +13,21 @@ export function createSpringBackRockWall({ parent, lip, outward, side, mobile = 
   const group = new THREE.Group();
   group.name = 'SpringBackRockWall';
   parent.add(group);
-  const mat = new THREE.MeshStandardMaterial({ color: 0x6b7881, roughness: 1, flatShading: true });
+  const mat = createSpringRockMaterial(0x6b7881, { wetness: 0.82, mossAmount: 0.34 });
   layout.forEach((item, index) => {
     const p = lip.clone().addScaledVector(outward, -item.depth).addScaledVector(side, item.lateral);
-    const mesh = new THREE.Mesh(new THREE.DodecahedronGeometry(item.radius, 0), mat);
-    mesh.name = `SpringBackRock_${index + 1}`;
-    mesh.position.set(p.x, item.y, p.z);
-    mesh.scale.set(...item.scale);
-    mesh.rotation.set(0.08 * (index % 2), index * 0.55, 0.06 * ((index + 1) % 2));
-    mesh.castShadow = !mobile;
-    mesh.receiveShadow = true;
+    const mesh = createDetailedSpringRock({
+      radius: item.radius,
+      scale: item.scale,
+      position: [p.x, item.y, p.z],
+      rotation: [0.08 * (index % 2), index * 0.55, 0.06 * ((index + 1) % 2)],
+      material: mat,
+      mobile,
+      seed: 820 + index * 19,
+      detail: mobile ? 1 : 2,
+      mossAmount: mobile ? 0.16 : 0.30,
+      name: `SpringBackRock_${index + 1}`,
+    });
     group.add(mesh);
   });
   return group;

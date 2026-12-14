@@ -1,3 +1,35 @@
+# Phase 3.2.13 — Tree Canopy & Branch Hierarchy Correction (December 14, 2026)
+
+- Corrected the sparse, exposed branch-skeleton appearance reported in the Phase 3.2.12 screenshots.
+- Rebuilt primary, secondary and terminal branch segments with curved centre-lines and continuous taper.
+- Positioned child branches on the curved parent branch centre-line instead of on an approximate straight axis.
+- Increased broadleaf, birch, riverside and fruit-tree foliage density through additional secondary branches, terminal twigs and larger leaf clusters.
+- Added narrow lanceolate leaf geometry for birch/riverside species and denser needle tufts along pine boughs, not only at their tips.
+- Preserved parent-child branch hierarchy and layered wind response while merging geometry per secondary branch to control draw calls.
+- Added regression checks for curved branch geometry, foliage density and pine bough needle coverage.
+- Validation status: syntax checks are available; full npm tests/build require successful installation of the locked Three.js/Vite dependencies.
+
+# Phase 3.2.11 — Natural Environment Realism & Water Simulation (December 14, 2026)
+
+- Replaced spherical tree crowns with instanced individual leaf blades, a fixed root/lower trunk, flexible upper trunk, and tapered primary/child branch segments.
+- Replaced spring-cove bush blobs with individual leaves and woody stems; added wind response to trees, bushes, ferns, reeds, broadleaf patches and vines.
+- Passed real weather gust strength into terrain and waterfall animation updates; reduced-motion mode resets foliage sway.
+- Increased spring-cove rock subdivision, added deterministic surface irregularity, damp physical materials and separate moss patches.
+- Added a gravel stream bed and stronger water clarity; corrected bank foam so it gathers near both river edges.
+- Added a full-stream fish school with 13 desktop / 7 mobile fish, path-following movement and tail animation.
+- Added tree, rock, fish and water-clarity regression tests.
+- Added `PHASE3.2.11-NATURAL-ENVIRONMENT-REALISM.md`.
+- JavaScript syntax checks pass. Full tests/build and browser visual acceptance remain pending because this workspace has an incomplete Three.js dependency (`node_modules/three/index.js` missing).
+
+# Phase 3.2.10 — Spring Cove Realism Pass (December 14, 2026)
+
+- Rebuilt the spring-cove tropical tree into a clearer root → trunk → child-branch hierarchy with softer crown/fringe foliage.
+- Added gentle wind sway for spring-cove trees and bushes.
+- Increased spring-cove rock geometry detail through a reusable spring rock factory.
+- Tuned the stream shader for clearer water, stronger forward flow, and more readable bank interaction.
+- Added a visible fish school to the spring stream and wired its animation into the waterfall-zone update loop.
+- Added `PHASE3.2.10-SPRING-COVE-REALISM-PASS.md`.
+
 # Phase 3.1 — Stream & Waterfall Visibility Fix (December 14, 2026)
 
 - Repositioned spring boulders to frame the source channel and leave a clear central spillway.
@@ -203,3 +235,13 @@ New palette. Update `:root` in `src/style.css` to change it.
 - Added independent upper spring-pool rim stones, moss caps and ripples.
 - Added a medium-height understory tree layer to fill gaps in the waterfall forest.
 - Added `tests/waterfall-enhancement.test.mjs` and documented all new modules.
+
+## Phase 3.2.12 — Tree Structure & Foliage Realism
+
+- Replaced detached/random canopy leaf placement with leaf clusters generated at terminal twig endpoints.
+- Added an explicit `TreeRootSystem` parent, a curved tapered trunk, tapered primary/secondary branches and narrow terminal twigs.
+- Added independent wind pivots for primary branches, secondary branches and leaf clusters.
+- Split broadleaf, riverside, birch, fruit and pine trees into editable species modules.
+- Migrated main-world groves and shared waterfall/Spring Cove tropical trees to the modular tree builder.
+- Added taper and branch/leaf hierarchy regression tests.
+- Validation: JavaScript syntax and local import-path checks passed; npm runtime tests/build remain pending because dependency installation timed out in the build environment.

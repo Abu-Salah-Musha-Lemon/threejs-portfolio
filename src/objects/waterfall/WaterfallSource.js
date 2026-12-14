@@ -36,6 +36,7 @@ export function createWaterfallSource({ parent, streamPoints, springCenter, coll
   poolMaterial.uniforms.uFlowSpeed.value = config.poolFlowSpeed;
   poolMaterial.uniforms.uFlowDirection.value.set(0, -1);
   poolMaterial.uniforms.uFlowStrength.value = config.poolFlowStrength;
+  poolMaterial.uniforms.uClarity.value = 0.42;
   const pool = new THREE.Mesh(new THREE.CircleGeometry(1, 48), poolMaterial);
   pool.name = 'SpringUpperPool';
   pool.rotation.x = -Math.PI / 2;

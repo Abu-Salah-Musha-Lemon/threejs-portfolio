@@ -1,3 +1,11 @@
+## Phase 3.2.13 — Tree Canopy & Branch Hierarchy Correction
+
+- JavaScript syntax checks: passed for all `src/` and `tests/` `.js` / `.mjs` files.
+- Relative import-path checks: passed (no missing local imports).
+- `package.json` JSON validation: passed.
+- `npm ci`: not completed in the implementation environment because registry DNS access failed (`EAI_AGAIN registry.npmjs.org`); therefore `npm test` and `npm run build` were not run here.
+- Browser/WebGL visual acceptance: pending on the user's development PC.
+
 # Phase 3.1 — Stream & Waterfall Visibility Fix · December 14, 2026
 
 - Reviewed five user-provided screenshots from the Phase 3.0 local run and identified the obscured spring spillway, low-contrast stream flow, waterfall lip inside the island top radius, and reversed waterfall shader edge fade.

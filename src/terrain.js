@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 import { lamps } from './lamps.js';
 import { updateWater } from './water.js';
-import { tuftGeometry, windMaterial, fernGeometry, flowerGeometry, canvasTex } from './plants.js';
+import { tuftGeometry, windMaterial, fernGeometry, flowerGeometry, canvasTex, windGust } from './plants.js';
 import { buildWaterfallZone } from './objects/waterfall/WaterfallZone.js';
 import { createStreamChannel } from './objects/water/StreamChannel.js';
 import { createStreamFoamStreaks } from './objects/water/StreamFoamStreaks.js';
+import { createStreamFishSchool } from './objects/water/StreamFishSchool.js';
+import { createStreamBed } from './objects/water/StreamBed.js';
 
 const V3 = THREE.Vector3, TAU = Math.PI * 2;
 const makeRand = (seed) => () => ((seed = (1664525 * seed + 1013904223) >>> 0) / 4294967296);
@@ -92,12 +94,14 @@ export function buildTerrain(parent, { colliders, mobile = false, reduced = fals
   });
   const bank = new THREE.Mesh(ribbon(STREAM_SAMPLES, () => STREAM_WIDTH + 3.2, -.078, .35), new THREE.MeshStandardMaterial({ map: pebbleTex, alphaMap: gradAlpha([[0, '#000'], [.16, '#bbb'], [.3, '#fff'], [.7, '#fff'], [.84, '#bbb'], [1, '#000']]), roughness: 1, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
   bank.receiveShadow = true; bank.renderOrder = 1; group.add(bank);
-  const wet = new THREE.Mesh(ribbon(STREAM_SAMPLES, () => STREAM_WIDTH + 1.4, -.07, .3), new THREE.MeshBasicMaterial({ color: 0x15190f, transparent: true, opacity: .45, alphaMap: gradAlpha([[0, '#000'], [.3, '#fff'], [.7, '#fff'], [1, '#000']]), depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  const wet = new THREE.Mesh(ribbon(STREAM_SAMPLES, () => STREAM_WIDTH + 1.4, -.07, .3), new THREE.MeshBasicMaterial({ color: 0x15190f, transparent: true, opacity: .45, alphaMap: gradAlpha([[0, '#000'], [.10, '#fff'], [.25, '#fff'], [.34, '#000'], [.66, '#000'], [.75, '#fff'], [.90, '#fff'], [1, '#000']]), depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
   wet.renderOrder = 2; group.add(wet);
+  const streamBed = createStreamBed({ parent: group, samples: STREAM_SAMPLES, width: STREAM_WIDTH, mobile });
   const streamChannel = createStreamChannel({ parent: group, samples: STREAM_SAMPLES, width: STREAM_WIDTH });
   const sw = streamChannel.material;
   mats.push(sw);
   const streamFoamStreaks = createStreamFoamStreaks({ parent: group, samples: STREAM_SAMPLES, width: STREAM_WIDTH, mobile });
+  const streamFish = createStreamFishSchool({ parent: group, samples: STREAM_SAMPLES, width: STREAM_WIDTH, mobile });
 
   // Dirt trail with grass fringe, like the forest path in the reference
   const dirtTex = canvasTex(256, 256, (g, w, h) => {
@@ -214,12 +218,13 @@ export function buildTerrain(parent, { colliders, mobile = false, reduced = fals
   const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.7, .64), new THREE.MeshStandardMaterial({ map: signTex, roughness: .8 })); sign.position.set(-1.3, 1.1, .6); sign.rotation.y = .5; deck.add(sign);
   const signPost = new THREE.Mesh(new THREE.CylinderGeometry(.05, .06, 1.0, 6), woodDark); signPost.position.set(-1.3, .5, .55); deck.add(signPost);
 
-  function update(time, on, camPos, sky) {
+  function update(time, on, camPos, sky, windStrength = windGust.value) {
     const day = 1 - on;
-    updateWater(mats, time, day, camPos, sky, reduced);
+    updateWater(mats, time, day, camPos, sky, reduced, windStrength);
     wind.userData.setTime(reduced ? 0 : time); reedMat.userData.setTime(reduced ? 0 : time);
     streamFoamStreaks.update(time, reduced);
-    waterfallZone.update(time, day, reduced);
+    streamFish.userData.update?.(time, reduced);
+    waterfallZone.update(time, day, reduced, windStrength);
   }
-  return { update, stream: STREAM_SAMPLES, lip: waterfallZone.lip };
+  return { update, stream: STREAM_SAMPLES, lip: waterfallZone.lip, fish: streamFish };
 }

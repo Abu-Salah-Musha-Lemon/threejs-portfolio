@@ -4,6 +4,7 @@ export function createReedsPatch({ parent, positions = [], mobile = false, seed 
   let state = seed >>> 0; const rnd = () => ((state = (1664525 * state + 1013904223) >>> 0) / 4294967296);
   const points = positions.length ? positions : [[16, -20], [21, -17], [28, -18], [19, -30]];
   const mat = new THREE.MeshStandardMaterial({ color: 0x64864b, roughness: 1 });
+  const animated = [];
   points.forEach(([x, z], pIndex) => {
     const patch = new THREE.Group(); patch.name = `ReedPatch_${pIndex + 1}`; patch.position.set(x, 0, z);
     const stems = mobile ? 5 : 9;
@@ -14,6 +15,14 @@ export function createReedsPatch({ parent, positions = [], mobile = false, seed 
       stem.rotation.z = (rnd() - 0.5) * 0.35; stem.rotation.x = (rnd() - 0.5) * 0.35; patch.add(stem);
     }
     group.add(patch);
+    animated.push({ patch, phase: rnd() * Math.PI * 2, strength: 0.035 + rnd() * 0.025 });
   });
+  group.userData.update = (time, wind = 0.35, reduced = false) => {
+    animated.forEach(({ patch, phase, strength }) => {
+      const force = reduced ? 0 : 0.5 + Math.min(1.5, Math.max(0, wind)) * 0.72;
+      patch.rotation.z = Math.sin(time * 1.2 + phase) * strength * force;
+      patch.rotation.x = Math.cos(time * 0.9 + phase * 1.4) * strength * 0.72 * force;
+    });
+  };
   return group;
 }

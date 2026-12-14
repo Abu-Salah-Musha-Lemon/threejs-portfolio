@@ -25,6 +25,7 @@ export function createBroadleafPatch({ parent, positions = [], mobile = false, s
     geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
     geometry.setIndex(indices); geometry.computeVertexNormals(); return geometry;
   };
+  const animated = [];
   points.forEach(([x, z], pIndex) => {
     const patch = new THREE.Group(); patch.position.set(x, 0.03, z); patch.name = `BroadleafPatch_${pIndex + 1}`;
     const count = mobile ? 4 : 7;
@@ -37,6 +38,14 @@ export function createBroadleafPatch({ parent, positions = [], mobile = false, s
       patch.add(leaf);
     }
     group.add(patch);
+    animated.push({ patch, phase: rnd() * Math.PI * 2, strength: 0.028 + rnd() * 0.02 });
   });
+  group.userData.update = (time, wind = 0.35, reduced = false) => {
+    animated.forEach(({ patch, phase, strength }) => {
+      const force = reduced ? 0 : 0.45 + Math.min(1.5, Math.max(0, wind)) * 0.68;
+      patch.rotation.z = Math.sin(time * 0.96 + phase) * strength * force;
+      patch.rotation.x = Math.cos(time * 0.76 + phase * 1.2) * strength * 0.7 * force;
+    });
+  };
   return group;
 }

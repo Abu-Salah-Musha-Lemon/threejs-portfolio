@@ -3,6 +3,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
 import { getGlowTexture } from './lamps.js';
 import { FOREST } from './terrain.js';
 import { tuftGeometry, windMaterial, fernGeometry, flowerGeometry, mushroomGeometry, canvasTex } from './plants.js';
+import { createTreeForSpecies } from './objects/vegetation/trees/TreeFactory.js';
 
 const TAU = Math.PI * 2;
 const GROUND = -.12;
@@ -33,91 +34,7 @@ function blob(r, { rough = .3, sq = [1, 1, 1], seed = 0, color, detail = 2 } = {
   return g;
 }
 
-function trunkGeo(h, rBot, rTop, bend, rnd) {
-  const body = new THREE.CylinderGeometry(rTop, rBot, h, 9, 8);
-  body.translate(0, h / 2, 0);
-  const p = body.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const t = p.getY(i) / h;
-    p.setX(i, p.getX(i) + Math.sin(t * 3 + bend) * .1 * t * h * .3);
-    p.setZ(i, p.getZ(i) + Math.cos(t * 2.4 + bend) * .07 * t * h * .3);
-  }
-  body.computeVertexNormals();
-  const flare = new THREE.CylinderGeometry(rBot * 1.05, rBot * 1.9, .36, 9, 1); flare.translate(0, .16, 0);
-  return [body, flare];
-}
-function branch(len, r, y0, yaw, tilt) {
-  const g = new THREE.CylinderGeometry(r * .55, r, len, 6, 1); g.translate(0, len / 2, 0);
-  g.rotateZ(tilt); g.rotateY(yaw); g.translate(0, y0, 0); return g;
-}
 const tint = (hex, rnd, j = .08) => new THREE.Color(hex).offsetHSL((rnd() - .5) * j, (rnd() - .5) * .1, (rnd() - .5) * .06);
-
-function makePine(rnd, leafCol) {
-  const h = 2.0 + rnd() * .5;
-  const parts = trunkGeo(h, .24, .08, rnd() * 6, rnd);
-  const tiers = [], tierCount = 5, base = tint(leafCol, rnd, .05);
-  for (let t = 0; t < tierCount; t++) {
-    const radius = 2.15 * (1 - t / (tierCount + .4)) * (.92 + rnd() * .16), height = 1.75 + (1 - t / tierCount) * .25;
-    const cone = new THREE.ConeGeometry(radius, height, 10, 3);
-    const p = cone.attributes.position, col = new Float32Array(p.count * 3), c = new THREE.Color(), ph = rnd() * 6;
-    for (let i = 0; i < p.count; i++) {
-      let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-      const ratio = Math.hypot(x, z) / radius, ang = Math.atan2(z, x);
-      const jag = 1 + noise3(Math.cos(ang) * 3 + ph, Math.sin(ang) * 3, y) * .2 * ratio;
-      x *= jag; z *= jag; y -= ratio * .34 + Math.abs(noise3(ang * 2, ph, 0)) * .16 * ratio;
-      p.setXYZ(i, x, y, z);
-      c.copy(base).multiplyScalar(.5 + .55 * (t / tierCount) + .35 * ((y / height) + .5));
-      col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
-    }
-    cone.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    cone.computeVertexNormals();
-    cone.translate(0, h * .95 + t * .98 + height / 2, 0);
-    tiers.push(cone);
-  }
-  return { trunk: mergeGeometries(parts), crown: mergeGeometries(tiers), size: 7.2, half: .85, bark: 'bark' };
-}
-
-function makeBroadleaf(rnd, leafCol, fruit) {
-  const h = 1.7 + rnd() * .4;
-  const parts = trunkGeo(h, .32, .2, rnd() * 6, rnd);
-  const blobs = [], centers = [];
-  for (let k = 0; k < 3; k++) parts.push(branch(1.5 + rnd() * .4, .1, h * .7, (k / 3) * TAU + rnd(), .55 + rnd() * .3));
-  const n = 6;
-  for (let k = 0; k < n; k++) {
-    const a = (k / n) * TAU + rnd() * .6, rad = .9 + rnd() * .5;
-    const r = 1.15 + rnd() * .5, cx = Math.cos(a) * rad, cy = h + 1.1 + rnd() * .8, cz = Math.sin(a) * rad;
-    const g = blob(r, { rough: .34, sq: [1, .86, 1], seed: rnd() * 9, color: tint(leafCol, rnd, .1) });
-    g.translate(cx, cy, cz); blobs.push(g); centers.push([cx, cy, cz, r * .86]);
-  }
-  const topR = 1.25, top = blob(topR, { rough: .3, seed: rnd() * 9, color: tint(leafCol, rnd, .08) });
-  top.translate(0, h + 2.35, 0); blobs.push(top); centers.push([0, h + 2.35, 0, topR]);
-  let fruitGeo = null;
-  if (fruit) {
-    const fr = [];
-    for (let i = 0; i < 16; i++) {
-      const [cx, cy, cz, r] = centers[Math.floor(rnd() * centers.length)];
-      const a = rnd() * TAU, e = (rnd() * .9 - .35) * Math.PI / 2;
-      const f = new THREE.IcosahedronGeometry(.13, 1); f.scale(1, 1.18, 1);
-      f.translate(cx + Math.cos(a) * Math.cos(e) * r * 1.02, cy + Math.sin(e) * r * 1.02, cz + Math.sin(a) * Math.cos(e) * r * 1.02);
-      fr.push(f);
-    }
-    fruitGeo = mergeGeometries(fr);
-  }
-  return { trunk: mergeGeometries(parts), crown: mergeGeometries(blobs), fruit: fruitGeo, size: 5.3, half: .46, bark: 'bark' };
-}
-
-function makeBirch(rnd, leafCol) {
-  const h = 3.3 + rnd() * .6;
-  const parts = trunkGeo(h, .17, .07, rnd() * 6, rnd);
-  for (let k = 0; k < 2; k++) parts.push(branch(1.1, .06, h * .62, rnd() * TAU, .5));
-  const blobs = [];
-  for (let k = 0; k < 5; k++) {
-    const a = rnd() * TAU, rad = .35 + rnd() * .6, r = .8 + rnd() * .35;
-    const g = blob(r, { rough: .36, sq: [1, 1.1, 1], seed: rnd() * 9, color: tint(leafCol, rnd, .1) });
-    g.translate(Math.cos(a) * rad, h + .2 + k * .42, Math.sin(a) * rad); blobs.push(g);
-  }
-  return { trunk: mergeGeometries(parts), crown: mergeGeometries(blobs), size: 5.8, half: .28, bark: 'birch' };
-}
 
 /**
  * Builds groves of pines, oaks, birches and a few lemon trees plus bushes, rocks, grass, flowers and fireflies.
@@ -145,7 +62,7 @@ export function buildNature(parent, { isFree, colliders, mobile = false, reduced
   });
   mossTex.wrapS = mossTex.wrapT = THREE.ClampToEdgeWrapping;
 
-  const leafMat = new THREE.MeshStandardMaterial({ vertexColors: true, map: leafTex, bumpMap: leafTex, bumpScale: 1.4, roughness: .9 });
+  const leafMat = new THREE.MeshStandardMaterial({ vertexColors: true, map: leafTex, bumpMap: leafTex, bumpScale: 0.35, roughness: .9, side: THREE.DoubleSide });
   const barkMat = new THREE.MeshStandardMaterial({ map: barkTex, roughness: .95 });
   const birchMat = new THREE.MeshStandardMaterial({ map: birchTex, roughness: .85 });
   const fruitMat = new THREE.MeshStandardMaterial({ color: 0xffd23f, roughness: .5, emissive: 0x5a4200, emissiveIntensity: .45 });
@@ -158,14 +75,18 @@ export function buildNature(parent, { isFree, colliders, mobile = false, reduced
   const litterMat = new THREE.MeshStandardMaterial({ map: litterTex, transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
   const mossMat = new THREE.MeshStandardMaterial({ map: mossTex, transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
 
-  const green = [0x2f5d3a, 0x37663f, 0x2a5236], oak = [0x4f7d3a, 0x5b8a40, 0x477236], birchLeaf = [0x8fbf5a, 0xa3c862], lemonLeaf = [0x5f9a45, 0x6aa84c];
-  const protos = {
-    pine: green.map(c => makePine(rnd, c)),
-    oak: oak.map(c => makeBroadleaf(rnd, c, false)),
-    birch: birchLeaf.map(c => makeBirch(rnd, c)),
-    lemon: lemonLeaf.map(c => makeBroadleaf(rnd, c, true)),
+  const oak = [0x4f7d3a, 0x5b8a40, 0x477236];
+  const leafMaterials = {
+    pine: leafMat.clone(),
+    oak: leafMat.clone(),
+    birch: leafMat.clone(),
+    lemon: leafMat.clone(),
   };
-  const barkOf = { bark: barkMat, birch: birchMat };
+  leafMaterials.pine.color.set(0x315f3b);
+  leafMaterials.oak.color.set(0x4d843f);
+  leafMaterials.birch.color.set(0x8fbf5a);
+  leafMaterials.lemon.color.set(0x659b43);
+  const barkOf = { pine: barkMat, oak: barkMat, birch: birchMat, lemon: barkMat };
 
   // Grove centers away from stations, walkways and the hub.
   const centers = [{ x: FOREST.x, z: FOREST.z, spread: FOREST.r, forest: true }];
@@ -181,16 +102,45 @@ export function buildNature(parent, { isFree, colliders, mobile = false, reduced
   const free = (x, z, gap) => isFree(x, z, 1) && placed.every(p => Math.hypot(p.x - x, p.z - z) >= gap);
 
   function plantTree(kind, x, z, s, tall = false) {
-    const list = protos[kind], pr = list[Math.floor(rnd() * list.length)], g = new THREE.Group();
-    g.position.set(x, GROUND, z); g.rotation.y = rnd() * TAU; g.scale.set(s * (tall ? .92 : 1), s * (tall ? 1.1 : 1), s * (tall ? .92 : 1));
-    const trunk = new THREE.Mesh(pr.trunk, barkOf[pr.bark]); trunk.castShadow = shadows;
-    const crown = new THREE.Mesh(pr.crown, leafMat); crown.castShadow = shadows; crown.receiveShadow = shadows;
-    g.add(trunk, crown);
-    if (pr.fruit) g.add(new THREE.Mesh(pr.fruit, fruitMat));
+    const heightRange = {
+      pine: [6.7, 8.5], oak: [5.3, 7.1], birch: [6.0, 7.9], lemon: [4.8, 6.2],
+    }[kind] || [5.8, 7.0];
+    const radiusRange = {
+      pine: [1.9, 2.55], oak: [1.75, 2.45], birch: [1.65, 2.25], lemon: [1.55, 2.15],
+    }[kind] || [1.8, 2.3];
+    const trunkRange = {
+      pine: [0.22, 0.29], oak: [0.24, 0.34], birch: [0.17, 0.23], lemon: [0.20, 0.27],
+    }[kind] || [0.22, 0.30];
+    const pick = (range) => range[0] + rnd() * (range[1] - range[0]);
+    const trunkRadius = pick(trunkRange);
+    const g = createTreeForSpecies(kind, {
+      height: pick(heightRange) * (tall ? 1.08 : 1),
+      canopyRadius: pick(radiusRange) * (tall ? 1.08 : 1),
+      trunkRadius,
+      seed: Math.floor(rnd() * 0x7fffffff),
+      barkMaterial: barkOf[kind],
+      leafMaterial: leafMaterials[kind],
+      fruitMaterial: fruitMat,
+      mobile,
+      primaryCount: kind === 'pine' ? (mobile ? 8 : 10) : (mobile ? 5 : 7),
+      secondaryPerPrimary: mobile ? 2 : 3,
+      twigsPerSecondary: mobile ? 1 : 2,
+      branchTiers: mobile ? 4 : 5,
+    });
+    g.position.set(x, GROUND, z);
+    g.rotation.y = rnd() * TAU;
+    g.scale.set(s * (tall ? .92 : 1), s * (tall ? 1.1 : 1), s * (tall ? .92 : 1));
+    g.traverse((object) => {
+      if (object.isMesh) {
+        object.castShadow = shadows;
+        object.receiveShadow = true;
+      }
+    });
     group.add(g);
-    trees.push({ g, phase: rnd() * TAU, amp: .009 + rnd() * .008 });
+    trees.push(g);
     placed.push({ x, z });
-    colliders.push({ t: 'b', x, z, hw: pr.half * s, hd: pr.half * s, rot: 0 });
+    const colliderHalf = Math.max(0.28, trunkRadius * 1.55 * s);
+    colliders.push({ t: 'b', x, z, hw: colliderHalf, hd: colliderHalf, rot: 0 });
     return g;
   }
 
@@ -277,9 +227,15 @@ export function buildNature(parent, { isFree, colliders, mobile = false, reduced
     wind.userData.setTime(reduced ? 0 : time);
     shaftMat.opacity = (1 - on) * (.16 + (reduced ? 0 : Math.sin(time * .4) * .03));
     flyMat.opacity = on * .9;
-    if (reduced) { for (let i = 0; i < flyCount; i++) { const b = flyBase[i]; flyPos.set([b.x, b.y, b.z], i * 3); } flyGeo.attributes.position.needsUpdate = true; return; }
-    const sway = 1 + gust * 3.2; // gusts bend the trees harder
-    for (const t of trees) { t.g.rotation.z = Math.sin(time * .9 + t.phase) * t.amp * sway; t.g.rotation.x = Math.sin(time * .7 + t.phase * 1.3) * t.amp * .7 * sway; }
+    if (reduced) {
+      for (const tree of trees) tree.userData.updateWind?.(time, 0, true);
+      for (let i = 0; i < flyCount; i++) { const b = flyBase[i]; flyPos.set([b.x, b.y, b.z], i * 3); }
+      flyGeo.attributes.position.needsUpdate = true;
+      return;
+    }
+    // Animate each branch pivot. Leaf clusters inherit the motion of their
+    // parent twig instead of floating independently around the canopy.
+    for (const tree of trees) tree.userData.updateWind?.(time, gust, false);
     if (on > .02) {
       for (let i = 0; i < flyCount; i++) {
         const b = flyBase[i];

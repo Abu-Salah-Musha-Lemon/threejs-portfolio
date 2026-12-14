@@ -8,7 +8,7 @@ A custom 3D astronaut navigates a floating sci-fi island, where four distinct ar
 
 - **True Three.js scene:** hand-built geometries, animated architectural structures, glowing signs and pathways, 3D astronaut, water surface, scene lighting, orbiting objects, day/night mode, fog and shadows.
 - **Gameplay:** WASD / arrows, Shift sprint, E to open a chapter, clickable stations and a world map with fast travel. Progress is saved locally and completion triggers a quest ending.
-- **Living world:** lamps on every post, solid trees, grass and fireflies, a stream with a bridge and waterfall, a pond with animals, a forest, and a smooth day and night cycle.
+- **Living world:** lamps on every post, curved parent-child trees with dense species-specific foliage, wind-swaying leaves, grass and fireflies, a stream with a bridge and waterfall, a pond with animals, a forest, and a smooth day and night cycle.
 - **Weather:** press R for drizzle, rain, storm (with lightning) or mist. Rain falls in depth layers, rings spread on the water, gusts bend the trees.
 - **Quick View:** every chapter on one scrollable page for visitors who do not want to play.
 - **Responsive controls:** virtual joystick, touch Explore control, adapted camera and pixel density on smaller screens.
@@ -117,3 +117,7 @@ Design and implementation: LEMONVERSE interactive portfolio project. Professiona
 - Click the `MISSION 00/04` bar to expand the four station shortcuts; click again to collapse.
 - The expanded/collapsed preference is saved locally in the browser (`lemonverse-mission-panel`).
 - The HUD intentionally omits the large mission headline and explanatory paragraph to keep the 3D world unobstructed.
+
+## Latest environment work
+
+See `PHASE3.2.12-TREE-STRUCTURE-AND-FOLIAGE-REALISM.md` for the modular tree hierarchy, taper rules, wind controls and validation status.

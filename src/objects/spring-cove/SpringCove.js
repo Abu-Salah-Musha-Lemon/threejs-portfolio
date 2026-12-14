@@ -20,11 +20,19 @@ export function buildSpringCove({ parent, lip, outward, side, colliders = [], mo
   createSpringLeftRockFormation({ parent: group, lip, outward, side, colliders, mobile });
   createSpringRightRockFormation({ parent: group, lip, outward, side, colliders, mobile });
   createSpringForegroundRocks({ parent: group, lip, outward, side, mobile });
-  createSpringTreeClusters({ parent: group, lip, outward, side, colliders, mobile });
-  createSpringFerns({ parent: group, lip, outward, side, mobile });
-  createSpringBroadleaf({ parent: group, lip, outward, side, mobile });
-  createSpringGroundCover({ parent: group, lip, outward, side, mobile });
-  createSpringVines({ parent: group, lip, outward, side, mobile });
+  const treeClusters = createSpringTreeClusters({ parent: group, lip, outward, side, colliders, mobile });
+  const ferns = createSpringFerns({ parent: group, lip, outward, side, mobile });
+  const broadleaf = createSpringBroadleaf({ parent: group, lip, outward, side, mobile });
+  const groundCover = createSpringGroundCover({ parent: group, lip, outward, side, mobile });
+  const vines = createSpringVines({ parent: group, lip, outward, side, mobile });
   createSpringMoss({ parent: group, lip, outward, side, mobile });
+  group.userData.update = (time, wind = 0.35, reduced = false) => {
+    treeClusters.userData.update?.(time, wind, reduced);
+    ferns.userData.update?.(time, wind, reduced);
+    broadleaf.userData.update?.(time, wind, reduced);
+    groundCover.userData.update?.(time, wind, reduced);
+    vines.userData.update?.(time, wind, reduced);
+  };
+
   return group;
 }
