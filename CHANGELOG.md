@@ -1,3 +1,18 @@
+# Phase 3.0 — Stream Flow & Waterfall Spray (December 14, 2026)
+
+- Added a deterministic, bounded stream-current helper and ballistic waterfall spray field in `src/water/StreamFlow.js`.
+- Added directional flow uniforms and restrained moving micro-foam streaks to the stream shader; the calm pond path remains unchanged.
+- Added a compact waterfall-impact spray point system (64 desktop / 24 mobile) with reduced-motion support.
+- Added `tests/stream-flow.test.mjs` and included it in `npm test`.
+- Syntax checks and the new pure stream-flow test pass. Full `npm test` and `npm run build` remain pending on a machine with the locked dependencies installed; browser/GPU visual acceptance is not yet complete.
+
+# Phase 2.1.3 — Pond shoreline collision follow-up (December 14, 2026)
+
+- Replaced the three approximate pond-centre circle barriers with one irregular elliptical shoreline collider that uses the same `edgeF` function as the rendered pond boundary.
+- Closed diagonal gaps that allowed grounded movement to enter the pond without a jump, which bypassed the landing-only splash/submerge trigger.
+- Preserved airborne passage for the full jump arc; the barrier is ignored above its configured jump-clearance threshold and grounded movement remains blocked.
+- Extended collision regression coverage to sweep all 360 degrees of the shoreline and verify grounded blocking plus airborne passage.
+
 # Phase 2.1 — Pond Physics Polish (December 14, 2026)
 
 - Replaced dense noise glitter with restrained water specular/Fresnel shading and world-space height-field normals.
@@ -139,3 +154,11 @@ New palette. Update `:root` in `src/style.css` to change it.
 - Swan and duck movement, duck dives, kingfisher water entry and sampled rain impacts enqueue localized impulses into the GPU pond wave field.
 - Weather state and gust strength are passed from the world update loop into pond physics.
 - Added `tests/water-physics.test.mjs` to verify floating equilibrium, sinking, drag response and bounded surface motion.
+
+# Phase 2.1.1 · Pond entry collision fix (December 14, 2026)
+
+- Made pond-specific low collision barriers passable immediately after a jump starts, using an explicit `waterBarrier` flag and a small jump-clearance threshold. Other low obstacles keep their existing 0.55-unit clearance.
+- Fixed jump-start movement ordering: the first horizontal movement frame now supplies a small collision clearance when the player has upward jump velocity, avoiding the one-frame shoreline lock caused by resolving movement before vertical integration.
+- Fixed exact-centre circle collision resolution by choosing a deterministic escape direction when the player position exactly matches a circular collider centre.
+- Added collision tests confirming: walking remains blocked, a jump can cross the pond barrier, and unrelated low obstacles retain their original clearance.
+- Controls: hold the forward direction while pressing/holding Space to jump across the pond barrier. Swimming remains out of scope; landing inside the pond should trigger splash and return the player to the last safe grounded position.

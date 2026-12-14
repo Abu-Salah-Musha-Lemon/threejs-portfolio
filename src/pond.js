@@ -163,7 +163,13 @@ export function buildPond(parent, { colliders, nature, renderer = null, mobile =
 
   // rock at the shore for the egret
   const rockMesh = new THREE.Mesh(new THREE.DodecahedronGeometry(.8, 1), mat(0x7d756a, .95, { flatShading: true })); rockMesh.position.set(POND_ROCK.x, POND_ROCK.top - .22, POND_ROCK.z); rockMesh.scale.set(1.2, .55, 1); rockMesh.castShadow = true; group.add(rockMesh);
-  colliders.push({ t: 'c', x: POND_ROCK.x, z: POND_ROCK.z, r: .95 }, { t: 'c', x: POND.x - 1.6, z: POND.z, r: 2.7, low: true }, { t: 'c', x: POND.x, z: POND.z, r: 2.8, low: true }, { t: 'c', x: POND.x + 1.7, z: POND.z, r: 2.7, low: true });
+  colliders.push(
+    { t: 'c', x: POND_ROCK.x, z: POND_ROCK.z, r: .95 },
+    // A single boundary collider follows the same irregular outline as the water mesh.
+    // It blocks grounded entry around the entire shoreline but is ignored for the
+    // full airborne arc by resolve() while the player is jumping.
+    { t: 'e', x: POND.x, z: POND.z, rx: POND.rx, rz: POND.rz, edgeFunction: edgeF, low: true, waterBarrier: true, jumpClearance: .12 },
+  );
 
   // egret on the rock
   const egret = new THREE.Group(), white = mat(0xf6f6f2, .6), dark = mat(0x1c1c1c, .7), yellow = mat(0xf0b52f, .6);

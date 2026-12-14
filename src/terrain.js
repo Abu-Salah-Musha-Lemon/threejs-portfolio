@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { lamps, getGlowTexture } from './lamps.js';
 import { makeWaterMaterial, makeFallMaterial, updateWater } from './water.js';
 import { tuftGeometry, windMaterial, fernGeometry, flowerGeometry, canvasTex } from './plants.js';
+import { StreamSprayField } from './water/StreamFlow.js';
 
 const V3 = THREE.Vector3, TAU = Math.PI * 2;
 const makeRand = (seed) => () => ((seed = (1664525 * seed + 1013904223) >>> 0) / 4294967296);
@@ -93,7 +94,11 @@ export function buildTerrain(parent, { colliders, mobile = false, reduced = fals
   bank.receiveShadow = true; bank.renderOrder = 1; group.add(bank);
   const wet = new THREE.Mesh(ribbon(STREAM_SAMPLES, () => STREAM_WIDTH + 1.4, -.07, .3), new THREE.MeshBasicMaterial({ color: 0x15190f, transparent: true, opacity: .45, alphaMap: gradAlpha([[0, '#000'], [.3, '#fff'], [.7, '#fff'], [1, '#000']]), depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
   wet.renderOrder = 2; group.add(wet);
-  const sw = makeWaterMaterial(false); mats.push(sw);
+  const sw = makeWaterMaterial(false);
+  sw.uniforms.uFlowSpeed.value = 0.32;
+  sw.uniforms.uFlowDirection.value.set(0, -1);
+  sw.uniforms.uFlowStrength.value = 0.82;
+  mats.push(sw);
   const stream = new THREE.Mesh(ribbon(STREAM_SAMPLES, (t) => STREAM_WIDTH * (.88 + .12 * Math.min(1, t * 4)), -.03, .35), sw); stream.renderOrder = 3; group.add(stream);
 
   // Dirt trail with grass fringe, like the forest path in the reference
@@ -179,6 +184,36 @@ export function buildTerrain(parent, { colliders, mobile = false, reduced = fals
   const foam = new THREE.Mesh(new THREE.RingGeometry(1.2, 2.6, 32), new THREE.MeshBasicMaterial({ color: 0xe8f6ff, transparent: true, opacity: .4, depthWrite: false, side: THREE.DoubleSide }));
   foam.rotation.x = -Math.PI / 2; foam.position.set(lip.x + out.x * 2.5, -4.08, lip.z + out.z * 2.5); group.add(foam);
 
+  // Lightweight ballistic spray at the waterfall impact zone.
+  const sprayField = new StreamSprayField({ count: mobile ? 24 : 64, seed: 0x3f71, gravity: 3.2 });
+  const sprayPositions = new Float32Array(sprayField.count * 3);
+  const sprayGeometry = new THREE.BufferGeometry();
+  sprayGeometry.setAttribute('position', new THREE.BufferAttribute(sprayPositions, 3));
+  const sprayMaterial = new THREE.PointsMaterial({
+    color: 0xd8f2ff,
+    size: mobile ? 0.105 : 0.13,
+    transparent: true,
+    opacity: 0.48,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    sizeAttenuation: true,
+  });
+  const spray = new THREE.Points(sprayGeometry, sprayMaterial);
+  spray.frustumCulled = false;
+  group.add(spray);
+  const sprayOrigin = { x: lip.x + out.x * 2.45, y: -4.02, z: lip.z + out.z * 2.45 };
+  const writeSprayPositions = (particles) => {
+    for (let i = 0; i < particles.length; i++) {
+      const p = particles[i];
+      sprayPositions[i * 3] = p.x;
+      sprayPositions[i * 3 + 1] = p.y;
+      sprayPositions[i * 3 + 2] = p.z;
+    }
+    sprayGeometry.attributes.position.needsUpdate = true;
+  };
+  writeSprayPositions(sprayField.update(0, sprayOrigin, out));
+  let previousUpdateTime = null;
+
   // Wooden arched bridge (local x = along the deck, z = along the stream)
   const woodTex = canvasTex(256, 256, (g, w, h) => {
     g.fillStyle = '#8a5a36'; g.fillRect(0, 0, w, h);
@@ -225,10 +260,14 @@ export function buildTerrain(parent, { colliders, mobile = false, reduced = fals
 
   function update(time, on, camPos, sky) {
     const day = 1 - on;
+    const delta = previousUpdateTime === null ? 0 : Math.max(0, Math.min(0.05, time - previousUpdateTime));
+    previousUpdateTime = time;
     updateWater(mats, time, day, camPos, sky, reduced);
     wind.userData.setTime(reduced ? 0 : time); reedMat.userData.setTime(reduced ? 0 : time);
     mist.forEach((s, i) => { s.material.opacity = (.16 + .1 * Math.sin(time * .9 + s.userData.p)) * (.5 + .5 * day); const k = 1 + .08 * Math.sin(time * 1.3 + i); s.scale.setScalar((5 + (i % 3)) * k * 1.0); });
     foam.scale.setScalar(1 + .06 * Math.sin(time * 2.2)); foam.material.opacity = .28 + .12 * day;
+    writeSprayPositions(sprayField.update(reduced ? 0 : delta, sprayOrigin, out));
+    sprayMaterial.opacity = reduced ? 0.3 : 0.38 + 0.12 * day;
   }
   return { update, stream: STREAM_SAMPLES, lip: { x: lip.x, z: lip.z } };
 }

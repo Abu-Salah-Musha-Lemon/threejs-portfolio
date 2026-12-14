@@ -39,6 +39,9 @@ uniform float uCalm;
 uniform vec3 uSky;
 uniform vec3 uCam;
 uniform float uWind;
+uniform float uFlowSpeed;
+uniform vec2 uFlowDirection;
+uniform float uFlowStrength;
 uniform samplerCube uEnvMap;
 uniform float uEnvEnabled;
 uniform float uEnvStrength;
@@ -65,7 +68,7 @@ void main() {
   float edge = uCalm > 0.5 ? vUv.x : abs(vUv.x - 0.5) * 2.0;
   float depth = 1.0 - edge;
   vec2 worldXZ = vWorld.xz;
-  vec2 flow = uCalm > 0.5 ? vec2(uTime * 0.018, uTime * 0.012) : vec2(0.0, -uTime * 0.32);
+  vec2 flow = uCalm > 0.5 ? vec2(uTime * 0.018, uTime * 0.012) : uFlowDirection * uTime * uFlowSpeed;
   vec2 patternUv = uCalm > 0.5 ? worldXZ * 0.72 + flow : vec2(vUv.x * 3.0, vUv.y * 0.8) + flow;
 
   vec2 waveUv = clamp(vWaveUv, vec2(0.001), vec2(0.999));
@@ -119,6 +122,20 @@ void main() {
   // Keep shallow-water variation soft and continuous rather than pixel-like.
   float softVariation = noise(patternUv * 2.2 + flow * 0.35);
   color *= 0.985 + softVariation * 0.025;
+
+  // Directional micro-foam streaks make the stream read as moving water.
+  // The calm pond keeps its existing broad-wave appearance.
+  if (uCalm < 0.5 && uFlowStrength > 0.001) {
+    vec2 streamUv = vec2(vUv.x * 8.0, vUv.y * 1.8) + flow * vec2(1.7, 2.0);
+    float flowNoiseA = noise(streamUv * vec2(1.0, 2.4));
+    float flowNoiseB = noise(streamUv * vec2(2.2, 4.1) + vec2(3.7, 1.3));
+    float streaks = smoothstep(0.64, 0.88, flowNoiseA) * 0.68
+                  + smoothstep(0.73, 0.93, flowNoiseB) * 0.32;
+    float bankFade = smoothstep(0.0, 0.16, vUv.x) * (1.0 - smoothstep(0.84, 1.0, vUv.x));
+    float currentFoam = clamp(streaks * bankFade * uFlowStrength, 0.0, 1.0);
+    color = mix(color, vec3(0.58, 0.79, 0.85), currentFoam * 0.14);
+  }
+
   float shoreFoam = smoothstep(0.90, 1.0, edge) * (0.12 + 0.10 * noise(patternUv * 3.0 + uTime * 0.18));
   color = mix(color, vec3(0.72, 0.84, 0.84), shoreFoam * 0.34);
 
@@ -153,6 +170,9 @@ export function makeWaterMaterial(calm = false) {
       uSky: { value: new THREE.Color(0x9fc4d8) },
       uCam: { value: new THREE.Vector3(0, 40, 40) },
       uWind: { value: 0.25 },
+      uFlowSpeed: { value: 0.32 },
+      uFlowDirection: { value: new THREE.Vector2(0, -1) },
+      uFlowStrength: { value: 0 },
       uEnvMap: { value: null },
       uEnvEnabled: { value: 0 },
       uEnvStrength: { value: 0.58 },
