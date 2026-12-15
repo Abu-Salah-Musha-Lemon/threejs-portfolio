@@ -143,7 +143,11 @@ export function createLeafClusterGeometry({
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  geometry.setIndex(indices);
+  // BufferGeometry.setIndex() accepts plain arrays or a BufferAttribute.
+  // `indices` is a Uint32Array here, so wrap it explicitly; otherwise Three.js
+  // stores the typed array directly and geometry.clone() later fails because
+  // it expects index.clone().
+  geometry.setIndex(new THREE.BufferAttribute(indices, 1));
   geometry.computeVertexNormals();
   geometry.userData.leafCluster = { count, style, length, width, spread, detail, verticesPerLeaf: vertexCount };
   return geometry;

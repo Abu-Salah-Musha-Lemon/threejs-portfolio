@@ -1,3 +1,11 @@
+# Phase 3.2.16 — Visual Quality Restoration & Cross-Device Optimization (December 15, 2026)
+
+- Added a shared, throttled tree LOD controller/registry used by every procedural tree built through `TreeSkeleton`, including the separate grove and waterfall/Spring Cove tree modules.
+- Added cached, low-poly species-shaped far-distance canopy silhouettes for broadleaf, pine, birch, riverside and fruit trees. Near/mid trees retain detailed branch and leaf batches; far trees use the silhouette while trunk/root and collision remain intact.
+- Added modest high-tier close-range trunk, branch and foliage detail while keeping balanced/low profiles on their previous geometry budgets.
+- Added tree LOD diagnostics to `window.__lemonverse.debug.performance()` and a pure controller regression test.
+- Validation: syntax check, relative import audit, performance recovery test and tree LOD controller test pass. Dependency installation timed out, so full Three.js tests, Vite build and browser profiling remain pending.
+
 # Phase 3.2.13 — Tree Canopy & Branch Hierarchy Correction (December 14, 2026)
 
 - Corrected the sparse, exposed branch-skeleton appearance reported in the Phase 3.2.12 screenshots.

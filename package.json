@@ -3,12 +3,12 @@
   "version": "2.5.0",
   "private": true,
   "type": "module",
-  "description": "LEMONVERSE \u2014 a playable Three.js portfolio for Abu Salah Musha Lemon.",
+  "description": "LEMONVERSE — a playable Three.js portfolio for Abu Salah Musha Lemon.",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "vite build",
     "preview": "vite preview --host 0.0.0.0",
-    "test": "node tests/collision.test.mjs && node tests/terrain.test.mjs && node tests/weather.test.mjs && node tests/water-physics.test.mjs && node tests/pond-interaction.test.mjs && node tests/water-surface-events.test.mjs && node tests/stream-flow.test.mjs && node tests/waterfall-modules.test.mjs && node tests/spring-source-cliff.test.mjs && node tests/waterfall-scenic-environment.test.mjs && node tests/waterfall-enhancement.test.mjs && node tests/spring-cove-modules.test.mjs && node tests/tree-realism.test.mjs && node tests/spring-rock-detail.test.mjs && node tests/stream-fish-school.test.mjs && node tests/water-clarity.test.mjs && node tests/mission-panel.test.mjs && node tests/tree-structure.test.mjs && node tests/performance-recovery.test.mjs",
+    "test": "node tests/collision.test.mjs && node tests/terrain.test.mjs && node tests/weather.test.mjs && node tests/water-physics.test.mjs && node tests/pond-interaction.test.mjs && node tests/water-surface-events.test.mjs && node tests/stream-flow.test.mjs && node tests/waterfall-modules.test.mjs && node tests/spring-source-cliff.test.mjs && node tests/waterfall-scenic-environment.test.mjs && node tests/waterfall-enhancement.test.mjs && node tests/spring-cove-modules.test.mjs && node tests/tree-realism.test.mjs && node tests/spring-rock-detail.test.mjs && node tests/stream-fish-school.test.mjs && node tests/water-clarity.test.mjs && node tests/mission-panel.test.mjs && node tests/tree-structure.test.mjs && node tests/performance-recovery.test.mjs && node tests/tree-lod-controller.test.mjs",
     "test:e2e": "python3 tests/e2e_smoke.py"
   },
   "dependencies": {
@@ -19,5 +19,8 @@
   },
   "engines": {
     "node": ">=20.19.0"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true
   }
 }

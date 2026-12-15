@@ -6,12 +6,17 @@ import { createRiversideTree } from '../src/objects/vegetation/trees/RiversideTr
 import { createBirchTree } from '../src/objects/vegetation/trees/BirchTree.js';
 import { createFruitTree } from '../src/objects/vegetation/trees/FruitTree.js';
 import { createPineTree } from '../src/objects/vegetation/trees/PineTree.js';
+import { createLeafClusterGeometry } from '../src/objects/vegetation/leaves/LeafClusterBuilder.js';
 
 assert.equal(TREE_TAPER_RULES.trunkTopRatio, 0.25, 'trunk top radius is one quarter of base radius');
 assert.equal(TREE_TAPER_RULES.primaryStartRatio, 0.36, 'primary branches are thinner than the trunk base');
 assert.ok(TREE_TAPER_RULES.primaryEndRatio < 1, 'primary branches taper toward their tips');
 assert.ok(TREE_TAPER_RULES.secondaryEndRatio < 1, 'secondary branches taper toward their tips');
 assert.ok(TREE_TAPER_RULES.twigEndRatio < 1, 'twigs taper toward their tips');
+
+const leafIndexRegression = createLeafClusterGeometry({ seed: 17, count: 3, detail: 'low' });
+assert.ok(leafIndexRegression.index?.isBufferAttribute, 'leaf cluster index must be a BufferAttribute so BufferGeometry.clone() is safe');
+leafIndexRegression.dispose();
 
 const segment = createTaperedSegmentGeometry(2, 0.2, 0.04, 8);
 assert.deepEqual(segment.userData.taper, { length: 2, startRadius: 0.2, endRadius: 0.04 });
@@ -54,11 +59,26 @@ for (const [name, build] of [
     if (node.userData?.windNode) branchPivots++;
   });
   assert.ok(leafMeshes > 0, `${name} has attached leaf geometry`);
+  const canopyImpostor = tree.getObjectByName('TreeCanopyImpostor');
+  assert.ok(canopyImpostor?.isMesh, `${name} has a low-poly far-distance canopy impostor`);
+  tree.userData.setLod('far');
+  assert.equal(canopyImpostor.visible, true, `${name} shows the canopy impostor at far LOD`);
+  assert.equal(tree.userData.lodMeshes.foliage.visible, false, `${name} hides detailed foliage at far LOD`);
+  tree.userData.setLod('near');
+  assert.equal(canopyImpostor.visible, false, `${name} hides the canopy impostor at near LOD`);
+  assert.equal(tree.userData.lodMeshes.foliage.visible, true, `${name} restores detailed foliage at near LOD`);
   assert.ok(branchPivots >= 2, `${name} has compact canopy and leaf wind rigs`);
   if (name === 'fruit') assert.ok(tree.userData.structure.fruits > 0, 'fruit meshes are attached to twig tips');
   if (name === 'pine') {
-    assert.ok(tree.userData.structure.primaryBranches >= 16, 'pine uses multiple branch tiers');
-    assert.ok(tree.userData.structure.foliageAlongPrimary > 0, 'pine boughs carry needle tufts along their length');
+    const structure = tree.userData.structure;
+    assert.ok(structure.branchTiers >= 5, 'pine uses multiple vertical branch tiers');
+    assert.ok(structure.primaryBranchesPerTier >= 2, 'pine keeps at least two primary boughs in each tier');
+    assert.equal(
+      structure.primaryBranches,
+      structure.branchTiers * structure.primaryBranchesPerTier,
+      'pine primary bough count matches its tier layout',
+    );
+    assert.ok(structure.foliageAlongPrimary > 0, 'pine boughs carry needle tufts along their length');
   }
 
   const before = [];

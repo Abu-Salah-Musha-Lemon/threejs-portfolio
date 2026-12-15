@@ -1,7 +1,7 @@
 # LEMONVERSE PROJECT RULES — READ BEFORE EVERY CHANGE
 
 **Project:** LEMONVERSE — Three.js interactive portfolio / playable natural environment  
-**Current phase:** Phase 3.2.15 — Performance Recovery & Adaptive Rendering  
+**Current phase:** Phase 3.2.16 — Visual Quality Restoration & Cross-Device Optimization  
 **Last state update:** 2026-12-15  
 **Purpose of this file:** This is the permanent operating contract for any AI, developer, or future ChatGPT conversation working on this project.
 
@@ -213,11 +213,9 @@ Report failures honestly, including exact command and relevant error. Never mark
 
 ## 10. Current known issue and priority
 
-**Highest priority:** resolve the Phase 3.2.14 browser-freeze/performance regression before adding more visual detail.
+The Phase 3.2.14 browser-freeze regression was addressed by Phase 3.2.15 batching, progressive construction, throttled wind and adaptive rendering. The user later reported that the browser no longer freezes, loading is faster, the tree/water/player systems work, and desktop/mobile rendering appears smooth in screenshots. These are user observations, not instrumented performance measurements.
 
-Phase 3.2.13 and earlier were reported by the user to run smoothly. Phase 3.2.14 was reported to freeze the browser. The exact cause and performance impact must be measured locally; current working hypothesis is excessive procedural tree geometry, many branch/leaf render meshes, synchronous forest construction, and too many per-frame wind updates.
-
-Current work is Phase 3.2.15. Read `PROJECT_STATE.md` and `PHASE3.2.15-PERFORMANCE-RECOVERY.md` for the current implementation and outstanding checks.
+Current work is Phase 3.2.16. Preserve the Phase 3.2.15 performance recovery while restoring close-range visual detail and using distance-based tree LOD. Read `PROJECT_STATE.md`, `PHASE3.2.16-VISUAL-QUALITY-CROSS-DEVICE.md`, and `PHASE3.2.16-QA.md` before further changes.
 
 ## 11. Future AI response style
 

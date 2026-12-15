@@ -8,6 +8,8 @@ import {
 import { createLeafClusterGeometry } from '../leaves/LeafClusterBuilder.js';
 import { attachTreeWindController } from './TreeWindController.js';
 import { getTreeSpeciesProfile } from './TreeSpeciesProfiles.js';
+import { createTreeCanopyImpostor } from '../lod/TreeCanopyImpostor.js';
+import { registerTreeForLod } from '../../../performance/TreeLodRegistry.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const TAU = Math.PI * 2;
@@ -94,7 +96,7 @@ function addTransformedCluster({
  * The empty branch groups remain as an editable logical hierarchy, while the
  * rendered branch/leaf/fruit geometry is baked into a shared canopy rig.
  */
-function compactTreeRenderMeshes(rootSystem, { trunkHeight, barkMaterial, leafMaterial, fruitMaterial, mobile }) {
+function compactTreeRenderMeshes(rootSystem, { trunkHeight, height, canopyRadius, species, barkMaterial, leafMaterial, fruitMaterial, mobile }) {
   rootSystem.updateMatrixWorld(true);
   const inverseRoot = new THREE.Matrix4().copy(rootSystem.matrixWorld).invert();
   const buckets = { branches: [], leaves: [], fruits: [] };
@@ -149,15 +151,17 @@ function compactTreeRenderMeshes(rootSystem, { trunkHeight, barkMaterial, leafMa
     return mesh;
   };
 
-  addBatch('branches', barkMaterial, 'TreeBatchedBranches', canopyRig, !mobile);
+  const branchMesh = addBatch('branches', barkMaterial, 'TreeBatchedBranches', canopyRig, !mobile);
   const leafRig = new THREE.Group();
   leafRig.name = 'TreeLeafFlutterRig';
   leafRig.userData.windNode = { amplitude: 0.006, frequency: 1.25, axis: 'z', crossAmplitude: 0.003 };
   canopyRig.add(leafRig);
-  addBatch('leaves', leafMaterial, 'TreeBatchedFoliage', leafRig, false);
-  addBatch('fruits', fruitMaterial, 'TreeBatchedFruit', canopyRig, false);
+  const foliageMesh = addBatch('leaves', leafMaterial, 'TreeBatchedFoliage', leafRig, false);
+  const fruitMesh = addBatch('fruits', fruitMaterial, 'TreeBatchedFruit', canopyRig, false);
+  const impostor = createTreeCanopyImpostor({ species, height, canopyRadius, trunkHeight, pivotY, material: leafMaterial });
+  canopyRig.add(impostor);
 
-  return { canopyRig, leafRig, meshCount: 2 + Number(buckets.fruits.length > 0), pivotY };
+  return { canopyRig, leafRig, branchMesh, foliageMesh, fruitMesh, impostor, meshCount: 2 + Number(buckets.fruits.length > 0), pivotY };
 }
 
 /**
@@ -191,6 +195,7 @@ export function createTreeSkeleton({
   twigsPerSecondary = 3,
   branchTiers,
   mobile = false,
+  detailTier = 'balanced',
   fruit = false,
 } = {}) {
   const rnd = seededRandom(seed);
@@ -201,6 +206,7 @@ export function createTreeSkeleton({
   const isPine = species === 'pine';
   const isBirch = species === 'birch';
   const isRiverside = species === 'riverside';
+  const highDetail = detailTier === 'high' && !mobile;
   const trunkHeight = h * (isPine ? 0.97 : 0.80);
   const trunkBend = 0.014 + rnd() * 0.018;
   const trunkTopRadius = radius * TREE_TAPER_RULES.trunkTopRatio;
@@ -215,8 +221,8 @@ export function createTreeSkeleton({
     height: trunkHeight,
     baseRadius: radius,
     topRadius: trunkTopRadius,
-    radialSegments: mobile ? 9 : 16,
-    heightSegments: mobile ? 12 : 20,
+    radialSegments: mobile ? 9 : highDetail ? 18 : 16,
+    heightSegments: mobile ? 12 : highDetail ? 22 : 20,
     bend: trunkBend,
   }), barkMaterial);
   trunk.name = 'TreeTrunk_Tapered';
@@ -227,7 +233,7 @@ export function createTreeSkeleton({
 
   // Buttress roots flare from the lower trunk and taper continuously into soil.
   const rootGeometries = [];
-  const rootCount = mobile ? 3 : 5;
+  const rootCount = mobile ? 3 : highDetail ? 6 : 5;
   for (let i = 0; i < rootCount; i++) {
     const angle = (i / rootCount) * TAU + rnd() * 0.22;
     const length = radius * (1.65 + rnd() * 0.72);
@@ -303,8 +309,8 @@ export function createTreeSkeleton({
         length: primaryLength,
         startRadius: primaryStartRadius,
         endRadius: primaryEndRadius,
-        radialSegments: mobile ? 6 : 10,
-        segments: mobile ? 6 : 10,
+        radialSegments: mobile ? 6 : highDetail ? 12 : 10,
+        segments: mobile ? 6 : highDetail ? 12 : 10,
         bendX: primaryBend.x,
         bendY: primaryBend.y,
         bendZ: primaryBend.z,
@@ -315,7 +321,7 @@ export function createTreeSkeleton({
       // Pine needles also grow along the main bough, not only at its outer tips.
       if (isPine) {
         const boughLeafParts = [];
-        const alongMain = mobile ? [0.56, 0.90] : [0.38, 0.64, 0.88];
+        const alongMain = mobile ? [0.56, 0.90] : highDetail ? [0.32, 0.52, 0.72, 0.90] : [0.38, 0.64, 0.88];
         for (const t of alongMain) {
           const direction = makeDirection(t * TAU + rnd() * GOLDEN_ANGLE, 0.42 + rnd() * 0.22, 0.78);
           const position = new THREE.Vector3(
@@ -324,7 +330,7 @@ export function createTreeSkeleton({
             primaryBend.z * t * t,
           );
           const quaternion = new THREE.Quaternion().setFromUnitVectors(UP, direction);
-          const clusterCount = mobile ? 6 : 8;
+          const clusterCount = mobile ? 6 : highDetail ? 9 : 8;
           const geometry = createLeafClusterGeometry({
             seed: Math.floor(rnd() * 0x7fffffff),
             count: clusterCount,
@@ -332,7 +338,7 @@ export function createTreeSkeleton({
             width: leafWidth,
             style: 'needle',
             spread: 0.10,
-            detail: mobile ? 'low' : 'balanced',
+            detail: mobile ? 'low' : highDetail ? 'high' : 'balanced',
           });
           geometry.applyMatrix4(compose(position, quaternion));
           boughLeafParts.push(geometry);
@@ -387,15 +393,16 @@ export function createTreeSkeleton({
           length: secondaryLength,
           startRadius: secondaryStartRadius,
           endRadius: secondaryEndRadius,
-          radialSegments: mobile ? 5 : 8,
-          segments: mobile ? 5 : 8,
+          radialSegments: mobile ? 5 : highDetail ? 9 : 8,
+          segments: mobile ? 5 : highDetail ? 9 : 8,
           bendX: secondaryBend.x,
           bendY: secondaryBend.y,
           bendZ: secondaryBend.z,
         })];
         const leafParts = [];
         const fruitParts = [];
-        const twigCount = Math.max(1, Math.min(twigsPerSecondary, mobile ? 1 : 2));
+        const twigLimit = mobile ? 1 : highDetail ? 3 : 2;
+        const twigCount = Math.max(1, Math.min(twigsPerSecondary, twigLimit));
 
         for (let tw = 0; tw < twigCount; tw++) {
           const twigAlong = 0.26 + (tw / Math.max(1, twigCount - 1)) * 0.66;
@@ -473,7 +480,7 @@ export function createTreeSkeleton({
               0.92,
             );
             const clusterQuaternion = new THREE.Quaternion().setFromUnitVectors(UP, clusterDirection);
-            const leavesInCluster = Math.max(mobile ? 5 : 6, Math.min(profile.leavesPerCluster, leafCount, mobile ? 6 : 8));
+            const leavesInCluster = Math.max(mobile ? 5 : 6, Math.min(profile.leavesPerCluster, leafCount, mobile ? 6 : highDetail ? 10 : 8));
             const clusterScale = profile.leafScale * (0.84 + rnd() * 0.30);
             leavesMade += addTransformedCluster({
               target: leafParts,
@@ -487,7 +494,7 @@ export function createTreeSkeleton({
               localPosition: clusterPosition,
               localQuaternion: clusterQuaternion,
               scale: clusterScale,
-              detail: mobile ? 'low' : 'balanced',
+              detail: mobile ? 'low' : highDetail ? 'high' : 'balanced',
             });
             leafClustersMade++;
           }
@@ -535,8 +542,24 @@ export function createTreeSkeleton({
     }
   }
 
-  const renderBatches = compactTreeRenderMeshes(rootSystem, { trunkHeight, barkMaterial, leafMaterial, fruitMaterial, mobile });
+  const renderBatches = compactTreeRenderMeshes(rootSystem, { trunkHeight, height: h, canopyRadius: crownRadius, species, barkMaterial, leafMaterial, fruitMaterial, mobile });
   group.userData.renderBatches = renderBatches.meshCount + 2; // trunk + root batch + canopy batches
+  group.userData.lodLevel = 'near';
+  group.userData.setLod = (level = 'near') => {
+    const nearOrMid = level === 'near' || level === 'mid';
+    if (renderBatches.branchMesh) renderBatches.branchMesh.visible = nearOrMid;
+    if (renderBatches.foliageMesh) renderBatches.foliageMesh.visible = nearOrMid;
+    if (renderBatches.fruitMesh) renderBatches.fruitMesh.visible = level === 'near';
+    renderBatches.impostor.visible = level === 'far';
+    group.userData.lodLevel = level;
+  };
+  group.userData.lodMeshes = {
+    branches: renderBatches.branchMesh,
+    foliage: renderBatches.foliageMesh,
+    fruit: renderBatches.fruitMesh,
+    impostor: renderBatches.impostor,
+  };
+  registerTreeForLod(group);
   group.userData.branchSegmentCount = primaryMade + secondaryMade + twigMade;
   group.userData.structure = Object.freeze({
     species,
@@ -546,6 +569,8 @@ export function createTreeSkeleton({
     trunkTopRadius,
     trunkTopToBaseRatio: trunkTopRadius / radius,
     primaryBranches: primaryMade,
+    branchTiers: tierCount,
+    primaryBranchesPerTier: perTier,
     secondaryBranches: secondaryMade,
     twigs: twigMade,
     twigAttachmentNodes,

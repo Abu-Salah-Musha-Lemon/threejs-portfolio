@@ -49,3 +49,11 @@ The shared taper rules are radius ratios (diameters use the same ratio). A base 
 - Change tree placement in `WaterfallForest.js`, `WaterfallUnderstoryForest.js`, `TropicalTreeCluster.js`, `JungleBackdrop.js` or `spring-cove/SpringCoveConfig.js`.
 
 Radii are actual radii, not diameters. Default trunk top radius is 25% of base radius: a base diameter of 2 units results in a top diameter of 0.5 units.
+
+## Distance-based canopy LOD
+
+- `lod/TreeCanopyImpostor.js` builds a cached, low-poly species silhouette for far-distance rendering.
+- `performance/TreeLodController.js` owns the throttled near/mid/far visibility policy.
+- `performance/TreeLodRegistry.js` receives every tree created by `TreeSkeleton`, so separately authored forest modules share the same policy.
+- Near trees keep all detailed batches. Mid trees keep branches and foliage but hide fruit. Far trees swap detailed branch/leaf batches for the species canopy silhouette while trunk, roots and colliders remain unchanged.
+- Edit silhouette proportions in `TreeCanopyImpostor.js` and distance thresholds in `TreeLodController.js`.

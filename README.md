@@ -9,6 +9,7 @@ A custom 3D astronaut navigates a floating sci-fi island, where four distinct ar
 - **True Three.js scene:** hand-built geometries, animated architectural structures, glowing signs and pathways, 3D astronaut, water surface, scene lighting, orbiting objects, day/night mode, fog and shadows.
 - **Gameplay:** WASD / arrows, Shift sprint, E to open a chapter, clickable stations and a world map with fast travel. Progress is saved locally and completion triggers a quest ending.
 - **Living world:** lamps on every post, curved parent-child trees with dense species-specific foliage, wind-swaying leaves, grass and fireflies, a stream with a bridge and waterfall, a pond with animals, a forest, and a smooth day and night cycle.
+- **Adaptive 3D quality:** device-tier-aware graphics profiles, progressive scene construction, throttled tree wind, and distance-based tree canopy LOD to preserve detail nearby and reduce rendering cost at a distance.
 - **Weather:** press R for drizzle, rain, storm (with lightning) or mist. Rain falls in depth layers, rings spread on the water, gusts bend the trees.
 - **Quick View:** every chapter on one scrollable page for visitors who do not want to play.
 - **Responsive controls:** virtual joystick, touch Explore control, adapted camera and pixel density on smaller screens.
@@ -25,7 +26,7 @@ A custom 3D astronaut navigates a floating sci-fi island, where four distinct ar
 ## Run locally
 
 ```bash
-npm install
+npm ci
 npm run dev
 ```
 
@@ -34,7 +35,7 @@ Open the URL printed by Vite (normally `http://localhost:5173`).
 ```bash
 npm run build
 npm run preview
-npm test            # unit tests: collision, terrain, weather
+npm test            # gameplay, water, vegetation and performance unit tests
 npm run test:e2e    # real browser smoke test (needs playwright)
 ```
 
@@ -67,7 +68,7 @@ Chapter stations:
 
 `src/content.js` holds `profile` and `zones`. Edit the name, title, biography, social links and project entries there. Keep the `zones` IDs (`about`, `skills`, `projects`, `contact`) intact because they are gameplay identifiers.
 
-`src/world.js` controls actual Three.js geometry and environment details. `src/main.js` owns game and modal interactions. `src/style.css` controls the layout. The favicon lives in `assets/favicon.svg`. Project screenshots and the share image go in `public/`. See `CHANGELOG.md` for version notes.
+`src/world.js` controls Three.js scene orchestration. `src/nature.js` builds the main natural environment. `src/performance/` contains adaptive rendering, progressive construction and shared tree LOD. `src/objects/vegetation/` contains editable tree, leaf, branch and canopy modules. `src/main.js` owns game and modal interactions. `src/style.css` controls the layout. The favicon lives in `assets/favicon.svg`. Project screenshots and the share image go in `public/`. See `CHANGELOG.md` for version notes.
 
 Before publishing, ask Lemon to review professional details for accuracy, especially education status, availability, email and employment history. See `SOURCES.md` for an explicit audit trail.
 

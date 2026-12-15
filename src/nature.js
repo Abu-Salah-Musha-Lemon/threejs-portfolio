@@ -5,6 +5,7 @@ import { FOREST } from './terrain.js';
 import { tuftGeometry, windMaterial, fernGeometry, flowerGeometry, mushroomGeometry, canvasTex } from './plants.js';
 import { createTreeForSpecies } from './objects/vegetation/trees/TreeFactory.js';
 import { enqueueProgressiveBuild, cancelProgressiveBuilds } from './performance/ProgressiveBuildScheduler.js';
+import { getTreeLodRegistryStatus } from './performance/TreeLodRegistry.js';
 
 const TAU = Math.PI * 2;
 const GROUND = -.12;
@@ -41,7 +42,7 @@ const tint = (hex, rnd, j = .08) => new THREE.Color(hex).offsetHSL((rnd() - .5) 
  * Builds groves of pines, oaks, birches and a few lemon trees plus bushes, rocks, grass, flowers and fireflies.
  * Trees get box colliders so the player slides around trunks instead of walking through them.
  */
-export function buildNature(parent, { isFree, colliders, mobile = false, reduced = false }) {
+export function buildNature(parent, { isFree, colliders, mobile = false, reduced = false, qualityTier = 'balanced' }) {
   const rnd = makeRand(77231);
   const leafTex = canvasTex(256, 256, (g, s) => {
     g.fillStyle = '#cfcfcf'; g.fillRect(0, 0, s, s);
@@ -127,12 +128,13 @@ export function buildNature(parent, { isFree, colliders, mobile = false, reduced
       leafMaterial: leafMaterials[kind],
       fruitMaterial: fruitMat,
       mobile,
-      // Keep botanical silhouette while limiting procedural branch and leaf work.
-      primaryCount: kind === 'pine' ? (mobile ? 4 : 6) : (mobile ? 4 : 6),
+      detailTier: qualityTier,
+      // High-tier detail is restricted to capable devices; mobile remains conservative.
+      primaryCount: mobile ? 4 : qualityTier === 'high' ? 7 : 6,
       secondaryPerPrimary: mobile ? 1 : 2,
-      twigsPerSecondary: mobile ? 1 : 2,
-      branchTiers: mobile ? 3 : 4,
-      leafCount: mobile ? 6 : 8,
+      twigsPerSecondary: mobile ? 1 : qualityTier === 'high' ? 3 : 2,
+      branchTiers: mobile ? 3 : qualityTier === 'high' ? 5 : 4,
+      leafCount: mobile ? 6 : qualityTier === 'high' ? 10 : 8,
     };
     const descriptor = { kind, x, z, s, tall, trunkRadius, options };
     treesPlanned++;
@@ -152,6 +154,7 @@ export function buildNature(parent, { isFree, colliders, mobile = false, reduced
       });
       group.add(g);
       trees.push(g);
+      treeLodController.register(g);
     });
   }
 
@@ -248,7 +251,8 @@ export function buildNature(parent, { isFree, colliders, mobile = false, reduced
     }
 
     // Distant trees keep their static pose; nearby trees use a 24 Hz wind rig.
-    const maxWindDistanceSq = 52 * 52;
+    const maxWindDistance = qualityTier === 'low' ? 30 : qualityTier === 'balanced' ? 42 : 52;
+    const maxWindDistanceSq = maxWindDistance * maxWindDistance;
     if (time - lastWindCullTime >= 0.25) {
       windActiveTrees = cameraPosition
         ? trees.filter((tree) => tree.getWorldPosition(treeWorldPosition).distanceToSquared(cameraPosition) <= maxWindDistanceSq)
@@ -265,5 +269,5 @@ export function buildNature(parent, { isFree, colliders, mobile = false, reduced
     }
   }
   group.userData.cancelProgressiveBuilds = () => cancelProgressiveBuilds(group);
-  return { update, plantTree, treeCount: treesPlanned, get builtTreeCount() { return trees.length; }, get pendingTreeCount() { return group.userData.pendingBuildCount || 0; }, groveCount: centers.length, anchors: centers.filter(c => !c.forest), forest: FOREST };
+  return { update, plantTree, treeCount: treesPlanned, get builtTreeCount() { return trees.length; }, get pendingTreeCount() { return group.userData.pendingBuildCount || 0; }, get lodStatus() { return getTreeLodRegistryStatus(); }, groveCount: centers.length, anchors: centers.filter(c => !c.forest), forest: FOREST };
 }
