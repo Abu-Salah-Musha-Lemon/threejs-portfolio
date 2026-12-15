@@ -1,7 +1,12 @@
 import * as THREE from 'three';
-import { lamps, getGlowTexture } from './lamps.js';
-import { makeWaterMaterial, makeFallMaterial, updateWater } from './water.js';
-import { tuftGeometry, windMaterial, fernGeometry, flowerGeometry, canvasTex } from './plants.js';
+import { lamps } from './lamps.js';
+import { updateWater } from './water.js';
+import { tuftGeometry, windMaterial, fernGeometry, flowerGeometry, canvasTex, windGust } from './plants.js';
+import { buildWaterfallZone } from './objects/waterfall/WaterfallZone.js';
+import { createStreamChannel } from './objects/water/StreamChannel.js';
+import { createStreamFoamStreaks } from './objects/water/StreamFoamStreaks.js';
+import { createStreamFishSchool } from './objects/water/StreamFishSchool.js';
+import { createStreamBed } from './objects/water/StreamBed.js';
 
 const V3 = THREE.Vector3, TAU = Math.PI * 2;
 const makeRand = (seed) => () => ((seed = (1664525 * seed + 1013904223) >>> 0) / 4294967296);
@@ -13,6 +18,15 @@ export const STREAM_WIDTH = 3.2;
 export const STREAM_POINTS = [[-27.6, -23.1], [-20.5, -25.0], [-12.0, -25.8], [-3.5, -24.4], [7.5, -24.2], [15.0, -23.2], [22.5, -22.2], [29.3, -23.2]];
 const curve = new THREE.CatmullRomCurve3(STREAM_POINTS.map(([x, z]) => new V3(x, 0, z)), false, 'centripetal');
 export const STREAM_SAMPLES = curve.getSpacedPoints(160);
+const streamEnd = STREAM_SAMPLES.at(-1);
+const streamEndRadius = Math.hypot(streamEnd.x, streamEnd.z) || 1;
+export const WATERFALL_LIP = {
+  x: streamEnd.x + streamEnd.x / streamEndRadius * .92,
+  z: streamEnd.z + streamEnd.z / streamEndRadius * .92,
+  radius: streamEndRadius + .92,
+};
+export const SPRING_SPILLWAY_WIDTH = 1.35;
+export const SPRING_BOULDERS = Object.freeze([[2.0, -1.9, 0.65, 0.72], [2.0, 1.9, 0.65, 0.72], [2.8, -1.35, 0.45, 0.5], [2.8, 1.35, 0.45, 0.5]]);
 
 // Bridge frame: found where the stream is closest to x = 7.5.
 let tb = 0, best = 1e9;
@@ -46,7 +60,7 @@ export function terrainBlocked(x, z, margin = 0) {
   if (minDist(x, z, STREAM_SAMPLES) < STREAM_WIDTH / 2 + 1.8 + margin) return true;
   if (minDist(x, z, TRAIL_SAMPLES) < 1.7 + margin) return true;
   if (Math.hypot(x - LOOKOUT.x, z - LOOKOUT.z) < LOOKOUT.r + 1 + margin) return true;
-  if (Math.hypot(x - SPRING.x, z - SPRING.z) < 4 + margin) return true;
+  if (Math.hypot(x - SPRING.x, z - SPRING.z) < 7.2 + margin) return true;
   if (((x - POND.x) / (POND.rx + 1.6 + margin)) ** 2 + ((z - POND.z) / (POND.rz + 1.6 + margin)) ** 2 < 1) return true;
   if (Math.hypot(x - PICNIC.x, z - PICNIC.z) < 2.6 + margin) return true;
   return false;
@@ -67,17 +81,6 @@ function ribbon(pts, widthAt, y, vScale = 1) {
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return g;
 }
 
-/** Strip hanging from a lip: horizontal outward direction o, falling from y0 to y1. */
-function fallStrip(lip, o, y0, y1, width, push, rows = 16) {
-  const pos = [], uv = [], idx = [], ax = -o.z, az = o.x;
-  for (let i = 0; i <= rows; i++) {
-    const s = i / rows, out = push * (1 - (1 - s) ** 3), y = y0 + (y1 - y0) * s;
-    const cx = lip.x + o.x * out, cz = lip.z + o.z * out, w = width / 2 * (1 + s * .12);
-    pos.push(cx + ax * w, y, cz + az * w, cx - ax * w, y, cz - az * w); uv.push(0, s, 1, s);
-    if (i < rows) { const q = i * 2; idx.push(q, q + 1, q + 2, q + 1, q + 3, q + 2); }
-  }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); return g;
-}
 
 export function buildTerrain(parent, { colliders, mobile = false, reduced = false }) {
   const rnd = makeRand(9157), group = new THREE.Group(); parent.add(group);
@@ -91,10 +94,14 @@ export function buildTerrain(parent, { colliders, mobile = false, reduced = fals
   });
   const bank = new THREE.Mesh(ribbon(STREAM_SAMPLES, () => STREAM_WIDTH + 3.2, -.078, .35), new THREE.MeshStandardMaterial({ map: pebbleTex, alphaMap: gradAlpha([[0, '#000'], [.16, '#bbb'], [.3, '#fff'], [.7, '#fff'], [.84, '#bbb'], [1, '#000']]), roughness: 1, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
   bank.receiveShadow = true; bank.renderOrder = 1; group.add(bank);
-  const wet = new THREE.Mesh(ribbon(STREAM_SAMPLES, () => STREAM_WIDTH + 1.4, -.07, .3), new THREE.MeshBasicMaterial({ color: 0x15190f, transparent: true, opacity: .45, alphaMap: gradAlpha([[0, '#000'], [.3, '#fff'], [.7, '#fff'], [1, '#000']]), depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  const wet = new THREE.Mesh(ribbon(STREAM_SAMPLES, () => STREAM_WIDTH + 1.4, -.07, .3), new THREE.MeshBasicMaterial({ color: 0x15190f, transparent: true, opacity: .45, alphaMap: gradAlpha([[0, '#000'], [.10, '#fff'], [.25, '#fff'], [.34, '#000'], [.66, '#000'], [.75, '#fff'], [.90, '#fff'], [1, '#000']]), depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
   wet.renderOrder = 2; group.add(wet);
-  const sw = makeWaterMaterial(false); mats.push(sw);
-  const stream = new THREE.Mesh(ribbon(STREAM_SAMPLES, (t) => STREAM_WIDTH * (.88 + .12 * Math.min(1, t * 4)), -.03, .35), sw); stream.renderOrder = 3; group.add(stream);
+  const streamBed = createStreamBed({ parent: group, samples: STREAM_SAMPLES, width: STREAM_WIDTH, mobile });
+  const streamChannel = createStreamChannel({ parent: group, samples: STREAM_SAMPLES, width: STREAM_WIDTH });
+  const sw = streamChannel.material;
+  mats.push(sw);
+  const streamFoamStreaks = createStreamFoamStreaks({ parent: group, samples: STREAM_SAMPLES, width: STREAM_WIDTH, mobile });
+  const streamFish = createStreamFishSchool({ parent: group, samples: STREAM_SAMPLES, width: STREAM_WIDTH, mobile });
 
   // Dirt trail with grass fringe, like the forest path in the reference
   const dirtTex = canvasTex(256, 256, (g, w, h) => {
@@ -124,7 +131,7 @@ export function buildTerrain(parent, { colliders, mobile = false, reduced = fals
   const reedMat = windMaterial(.2), reeds = new THREE.InstancedMesh(reedGeo, reedMat, reedCount);
   const o = new THREE.Object3D(), col = new THREE.Color(), cnt = { r: 0, p: 0, t: 0, f: 0, n: 0, e: 0 };
   const place = (mesh, key, x, y, z, s, rot, c) => { o.position.set(x, y, z); o.rotation.set(rot[0], rot[1], rot[2]); o.scale.set(...s); o.updateMatrix(); mesh.setMatrixAt(cnt[key], o.matrix); if (c !== undefined) mesh.setColorAt(cnt[key], c); cnt[key]++; };
-  const nearBridge = (x, z, r = 4.4) => Math.hypot(x - BRIDGE.cx, z - BRIDGE.cz) < r || Math.hypot(x - SPRING.x, z - SPRING.z) < 3;
+  const nearBridge = (x, z, r = 4.4) => Math.hypot(x - BRIDGE.cx, z - BRIDGE.cz) < r || Math.hypot(x - SPRING.x, z - SPRING.z) < 7.2;
   const bankPoint = (minOff, maxOff) => {
     const i = Math.floor(rnd() * (STREAM_SAMPLES.length - 6)) + 3, p = STREAM_SAMPLES[i], q = STREAM_SAMPLES[i + 1];
     let tx = q.x - p.x, tz = q.z - p.z; const l = Math.hypot(tx, tz) || 1; tx /= l; tz /= l;
@@ -153,31 +160,19 @@ export function buildTerrain(parent, { colliders, mobile = false, reduced = fals
   [[rocks, 'r'], [pebbles, 'p'], [tufts, 't'], [daisies, 'n'], [ferns, 'f'], [reeds, 'e']].forEach(([m, k]) => { m.count = cnt[k]; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; group.add(m); m.castShadow = false; });
   rocks.castShadow = !mobile; rocks.receiveShadow = true;
 
-  // Spring boulders and a small cascade feeding the stream
-  const boulderMat = new THREE.MeshStandardMaterial({ color: 0x5b6670, roughness: .95, flatShading: true });
-  [[0, 0, 1.9, 1.3], [1.6, -1.4, 1.2, .9], [-1.2, 1.7, 1.1, .8], [1.9, 1.3, .9, .7]].forEach(([dx, dz, r, h]) => {
-    const m = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 1), boulderMat); m.position.set(SPRING.x + dx, h * .55 - .2, SPRING.z + dz); m.scale.y = .8; m.rotation.set(rnd(), rnd() * TAU, rnd() * .3); m.castShadow = !mobile; m.receiveShadow = true; group.add(m);
+  // Modular waterfall zone: each rock, water sheet, pool, particle system and plant
+  // is constructed by its own object module under src/objects/.
+  const waterfallZone = buildWaterfallZone(group, {
+    streamSamples: STREAM_SAMPLES,
+    streamPoints: STREAM_POINTS,
+    springCenter: SPRING,
+    streamWidth: STREAM_WIDTH,
+    streamMaterial: sw,
+    colliders,
+    mobile,
+    reduced,
   });
-  colliders.push({ t: 'c', x: SPRING.x, z: SPRING.z, r: 2.4 }, { t: 'c', x: SPRING.x + 1.6, z: SPRING.z - 1.4, r: 1.5 }, { t: 'c', x: SPRING.x - 1.2, z: SPRING.z + 1.7, r: 1.4 });
-  const sdir = new V3(STREAM_POINTS[1][0] - STREAM_POINTS[0][0], 0, STREAM_POINTS[1][1] - STREAM_POINTS[0][1]).normalize();
-  const sf = makeFallMaterial(); mats.push(sf);
-  const spring = new THREE.Mesh(fallStrip(new V3(STREAM_POINTS[0][0] - sdir.x * 1.2, 0, STREAM_POINTS[0][1] - sdir.z * 1.2), sdir.clone().multiplyScalar(-1).multiplyScalar(-1), 1.0, -.03, 1.0, .8, 8), sf); spring.renderOrder = 4; group.add(spring);
-
-  // Big waterfall over the rim
-  const end = STREAM_SAMPLES.at(-1), prev = STREAM_SAMPLES.at(-4);
-  const dirOut = new V3(end.x - prev.x, 0, end.z - prev.z).normalize(), radial = new V3(end.x, 0, end.z).normalize();
-  const out = dirOut.clone().lerp(radial, .6).normalize();
-  const wf = makeFallMaterial(); mats.push(wf);
-  const lip = new V3(end.x, 0, end.z);
-  const fall = new THREE.Mesh(fallStrip(lip, out, -.04, -4.2, STREAM_WIDTH * .95, 2.3, 18), wf); fall.renderOrder = 4; group.add(fall);
-  const fall2 = new THREE.Mesh(fallStrip(lip.clone().addScaledVector(out, .08), out, -.04, -4.2, STREAM_WIDTH * .7, 2.5, 18), wf); fall2.renderOrder = 5; group.add(fall2);
-  const mist = [];
-  for (let i = 0; i < 6; i++) {
-    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: getGlowTexture(), color: 0xcfeaff, transparent: true, opacity: .3, depthWrite: false, blending: THREE.AdditiveBlending }));
-    s.position.set(lip.x + out.x * 2.7 + (rnd() - .5) * 2, -3.9 + rnd() * .8, lip.z + out.z * 2.7 + (rnd() - .5) * 2); s.scale.setScalar(5 + rnd() * 3); s.userData.p = rnd() * TAU; group.add(s); mist.push(s);
-  }
-  const foam = new THREE.Mesh(new THREE.RingGeometry(1.2, 2.6, 32), new THREE.MeshBasicMaterial({ color: 0xe8f6ff, transparent: true, opacity: .4, depthWrite: false, side: THREE.DoubleSide }));
-  foam.rotation.x = -Math.PI / 2; foam.position.set(lip.x + out.x * 2.5, -4.08, lip.z + out.z * 2.5); group.add(foam);
+  mats.push(...waterfallZone.materials);
 
   // Wooden arched bridge (local x = along the deck, z = along the stream)
   const woodTex = canvasTex(256, 256, (g, w, h) => {
@@ -223,12 +218,13 @@ export function buildTerrain(parent, { colliders, mobile = false, reduced = fals
   const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.7, .64), new THREE.MeshStandardMaterial({ map: signTex, roughness: .8 })); sign.position.set(-1.3, 1.1, .6); sign.rotation.y = .5; deck.add(sign);
   const signPost = new THREE.Mesh(new THREE.CylinderGeometry(.05, .06, 1.0, 6), woodDark); signPost.position.set(-1.3, .5, .55); deck.add(signPost);
 
-  function update(time, on, camPos, sky) {
+  function update(time, on, camPos, sky, windStrength = windGust.value) {
     const day = 1 - on;
-    updateWater(mats, time, day, camPos, sky, reduced);
+    updateWater(mats, time, day, camPos, sky, reduced, windStrength);
     wind.userData.setTime(reduced ? 0 : time); reedMat.userData.setTime(reduced ? 0 : time);
-    mist.forEach((s, i) => { s.material.opacity = (.16 + .1 * Math.sin(time * .9 + s.userData.p)) * (.5 + .5 * day); const k = 1 + .08 * Math.sin(time * 1.3 + i); s.scale.setScalar((5 + (i % 3)) * k * 1.0); });
-    foam.scale.setScalar(1 + .06 * Math.sin(time * 2.2)); foam.material.opacity = .28 + .12 * day;
+    streamFoamStreaks.update(time, reduced);
+    streamFish.userData.update?.(time, reduced);
+    waterfallZone.update(time, day, reduced, windStrength);
   }
-  return { update, stream: STREAM_SAMPLES, lip: { x: lip.x, z: lip.z } };
+  return { update, stream: STREAM_SAMPLES, lip: waterfallZone.lip, fish: streamFish };
 }

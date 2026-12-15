@@ -39,3 +39,9 @@ Expected on a supported GPU:
 - `[LEMONVERSE] Pond environment reflection capture ready.`
 
 Send the automated test/build output, the shader diagnostic output, and a short clip showing the animal wake and player splash before marking Phase 2.1 complete.
+
+## Pond entry control note (Phase 2.1.1)
+
+- Normal walking into the pond remains blocked by design.
+- To test entry, stand near the pond edge, press Space and keep the forward direction held during the jump. The pond barrier becomes passable once upward jump motion begins.
+- The player must land inside the water boundary for the splash/recovery event to trigger. Swimming is not part of this phase.

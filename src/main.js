@@ -43,7 +43,6 @@ function renderQuest(){
   el('mission-list').innerHTML=zones.map(z=>`<button type="button" class="mission-item ${state.visited.has(z.id)?'done':''}" data-quest="${z.id}"><span class="quest-icon" style="--zone:${z.color}">${state.visited.has(z.id)?'✓':z.chapter}</span><span>${escapeHTML(z.subtitle)}</span><span class="quest-arrow">${state.visited.has(z.id)?'✓':'↗'}</span></button>`).join('');
   const num=state.visited.size;
   el('discovered').textContent=String(num).padStart(2,'0');
-  el('mission-progress').style.width=`${num/4*100}%`;
   if(el('map-locations')) renderMap();
 }
 function renderMap(){
@@ -248,8 +247,18 @@ function installEvents(){
   });
   el('detail-content').addEventListener('click',event=>{const copy=event.target.closest('[data-copy-email]');if(copy)copyEmail(copy);});
   const panel=el('mission-panel'),toggle=el('mission-toggle');
-  const setCollapsed=v=>{panel.classList.toggle('collapsed',v);toggle.textContent=v?'▾':'▴';toggle.setAttribute('aria-expanded',String(!v));toggle.setAttribute('aria-label',v?'Expand mission panel':'Collapse mission panel');};
-  setCollapsed(matchMedia('(max-width:800px)').matches);
+  const PANEL_PREF_KEY='lemonverse-mission-panel';
+  const setCollapsed=v=>{
+    panel.classList.toggle('collapsed',v);
+    toggle.setAttribute('aria-expanded',String(!v));
+    toggle.setAttribute('aria-label',v?'Expand mission panel':'Collapse mission panel');
+    toggle.querySelector('.mission-toggle-icon').textContent=v?'⌄':'⌃';
+    el('mission-content').setAttribute('aria-hidden',String(v));
+    try{localStorage.setItem(PANEL_PREF_KEY,v?'collapsed':'expanded');}catch{}
+  };
+  let startCollapsed=true;
+  try{startCollapsed=localStorage.getItem(PANEL_PREF_KEY)!=='expanded';}catch{}
+  setCollapsed(startCollapsed);
   toggle.addEventListener('click',()=>setCollapsed(!panel.classList.contains('collapsed')));
   el('close-details').addEventListener('click',()=>closeModal());
   el('close-map').addEventListener('click',()=>closeModal());
@@ -319,6 +328,8 @@ function handleFailure(error){
   el('intro').hidden=true;
   el('hud').hidden=true;
   const f=el('fallback');f.hidden=false;
+  const detail=el('fallback-error');
+  if(detail){detail.hidden=false;detail.textContent=`${error?.name||'Error'}: ${error?.message||String(error)}`;}
   const links=el('fallback-links');
   links.innerHTML=zones.map(z=>`<button class="outline-btn" type="button" data-fallback="${z.id}">${escapeHTML(z.subtitle)} ↗</button>`).join('');
   links.addEventListener('click',event=>{const id=event.target.closest('[data-fallback]')?.dataset.fallback;if(id)openZone(id);});

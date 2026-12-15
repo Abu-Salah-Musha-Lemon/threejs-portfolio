@@ -20,3 +20,10 @@
 7. Phase 6 — Final Optimization & Testing
    
    Desktop/mobile testing, physics stability, visual regression ও production build।
+
+## Phase 3.2.13 — Tree Canopy & Branch Hierarchy Correction (in progress)
+
+- Curved, continuously tapered primary/secondary/twig geometry.
+- Child attachment positions follow the curved parent centre-line.
+- Denser species-specific foliage; narrow birch/riverside leaves and pine needle tufts along boughs.
+- Wind animation remains hierarchical; browser visual acceptance and full dependency-backed tests remain required.

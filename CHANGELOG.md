@@ -1,3 +1,60 @@
+# Phase 3.2.13 — Tree Canopy & Branch Hierarchy Correction (December 14, 2026)
+
+- Corrected the sparse, exposed branch-skeleton appearance reported in the Phase 3.2.12 screenshots.
+- Rebuilt primary, secondary and terminal branch segments with curved centre-lines and continuous taper.
+- Positioned child branches on the curved parent branch centre-line instead of on an approximate straight axis.
+- Increased broadleaf, birch, riverside and fruit-tree foliage density through additional secondary branches, terminal twigs and larger leaf clusters.
+- Added narrow lanceolate leaf geometry for birch/riverside species and denser needle tufts along pine boughs, not only at their tips.
+- Preserved parent-child branch hierarchy and layered wind response while merging geometry per secondary branch to control draw calls.
+- Added regression checks for curved branch geometry, foliage density and pine bough needle coverage.
+- Validation status: syntax checks are available; full npm tests/build require successful installation of the locked Three.js/Vite dependencies.
+
+# Phase 3.2.11 — Natural Environment Realism & Water Simulation (December 14, 2026)
+
+- Replaced spherical tree crowns with instanced individual leaf blades, a fixed root/lower trunk, flexible upper trunk, and tapered primary/child branch segments.
+- Replaced spring-cove bush blobs with individual leaves and woody stems; added wind response to trees, bushes, ferns, reeds, broadleaf patches and vines.
+- Passed real weather gust strength into terrain and waterfall animation updates; reduced-motion mode resets foliage sway.
+- Increased spring-cove rock subdivision, added deterministic surface irregularity, damp physical materials and separate moss patches.
+- Added a gravel stream bed and stronger water clarity; corrected bank foam so it gathers near both river edges.
+- Added a full-stream fish school with 13 desktop / 7 mobile fish, path-following movement and tail animation.
+- Added tree, rock, fish and water-clarity regression tests.
+- Added `PHASE3.2.11-NATURAL-ENVIRONMENT-REALISM.md`.
+- JavaScript syntax checks pass. Full tests/build and browser visual acceptance remain pending because this workspace has an incomplete Three.js dependency (`node_modules/three/index.js` missing).
+
+# Phase 3.2.10 — Spring Cove Realism Pass (December 14, 2026)
+
+- Rebuilt the spring-cove tropical tree into a clearer root → trunk → child-branch hierarchy with softer crown/fringe foliage.
+- Added gentle wind sway for spring-cove trees and bushes.
+- Increased spring-cove rock geometry detail through a reusable spring rock factory.
+- Tuned the stream shader for clearer water, stronger forward flow, and more readable bank interaction.
+- Added a visible fish school to the spring stream and wired its animation into the waterfall-zone update loop.
+- Added `PHASE3.2.10-SPRING-COVE-REALISM-PASS.md`.
+
+# Phase 3.1 — Stream & Waterfall Visibility Fix (December 14, 2026)
+
+- Repositioned spring boulders to frame the source channel and leave a clear central spillway.
+- Added a small upper spring pool and a wider source cascade with an entry foam ring.
+- Increased stream current speed and foam contrast; added low-amplitude stream-only surface displacement and a clearer daylight turquoise tint.
+- Connected the stream endpoint to a waterfall lip beyond the island's radius-38 top edge.
+- Widened the waterfall curtain, strengthened impact spray/mist/foam, and fixed the reversed GLSL `smoothstep` edge mask.
+- Added `PHASE3.1-WATER-VISIBILITY-FIX.md` and `PHASE3.1-QA.md`.
+- Automated pure-module tests and syntax checks pass in the implementation environment. Full `npm test`, Vite build, and real GPU/browser visual acceptance remain pending on the development PC.
+
+# Phase 3.0 — Stream Flow & Waterfall Spray (December 14, 2026)
+
+- Added a deterministic, bounded stream-current helper and ballistic waterfall spray field in `src/water/StreamFlow.js`.
+- Added directional flow uniforms and restrained moving micro-foam streaks to the stream shader; the calm pond path remains unchanged.
+- Added a compact waterfall-impact spray point system (64 desktop / 24 mobile) with reduced-motion support.
+- Added `tests/stream-flow.test.mjs` and included it in `npm test`.
+- Syntax checks and the new pure stream-flow test pass. Full `npm test` and `npm run build` remain pending on a machine with the locked dependencies installed; browser/GPU visual acceptance is not yet complete.
+
+# Phase 2.1.3 — Pond shoreline collision follow-up (December 14, 2026)
+
+- Replaced the three approximate pond-centre circle barriers with one irregular elliptical shoreline collider that uses the same `edgeF` function as the rendered pond boundary.
+- Closed diagonal gaps that allowed grounded movement to enter the pond without a jump, which bypassed the landing-only splash/submerge trigger.
+- Preserved airborne passage for the full jump arc; the barrier is ignored above its configured jump-clearance threshold and grounded movement remains blocked.
+- Extended collision regression coverage to sweep all 360 degrees of the shoreline and verify grounded blocking plus airborne passage.
+
 # Phase 2.1 — Pond Physics Polish (December 14, 2026)
 
 - Replaced dense noise glitter with restrained water specular/Fresnel shading and world-space height-field normals.
@@ -139,3 +196,70 @@ New palette. Update `:root` in `src/style.css` to change it.
 - Swan and duck movement, duck dives, kingfisher water entry and sampled rain impacts enqueue localized impulses into the GPU pond wave field.
 - Weather state and gust strength are passed from the world update loop into pond physics.
 - Added `tests/water-physics.test.mjs` to verify floating equilibrium, sinking, drag response and bounded surface motion.
+
+# Phase 2.1.1 · Pond entry collision fix (December 14, 2026)
+
+- Made pond-specific low collision barriers passable immediately after a jump starts, using an explicit `waterBarrier` flag and a small jump-clearance threshold. Other low obstacles keep their existing 0.55-unit clearance.
+- Fixed jump-start movement ordering: the first horizontal movement frame now supplies a small collision clearance when the player has upward jump velocity, avoiding the one-frame shoreline lock caused by resolving movement before vertical integration.
+- Fixed exact-centre circle collision resolution by choosing a deterministic escape direction when the player position exactly matches a circular collider centre.
+- Added collision tests confirming: walking remains blocked, a jump can cross the pond barrier, and unrelated low obstacles retain their original clearance.
+- Controls: hold the forward direction while pressing/holding Space to jump across the pond barrier. Swimming remains out of scope; landing inside the pond should trigger splash and return the player to the last safe grounded position.
+
+## 2026-12-14 — Phase 3.2 Modular Waterfall Scenic Overhaul
+- Split the waterfall, source cascade, impact pool, foam, mist, spray, cliff rocks, basin rocks and shoreline rocks into independent object modules.
+- Added editable tropical canopy tree, tree-cluster, jungle-backdrop, fern, broadleaf, reed and moss modules.
+- Split stream surface and animated stream foam streaks into separate modules.
+- Added a shared water-geometry helper for independently editable ribbon and waterfall-curtain geometry.
+- Replaced the inline waterfall block in `terrain.js` with a modular scene assembler.
+- Added waterfall module tests and local visual QA documentation.
+
+## 2026-12-14 — Phase 3.2.2 Compact Mission Panel
+- Added a desktop and mobile mission panel collapse/expand control.
+- Made the compact mission bar the default and persisted the user's preference.
+- Removed verbose mission title, paragraph and progress details from the in-game HUD.
+- Added mission panel UI regression test.
+
+## Phase 3.2.7 — Spring Cove Backdrop + Layered Forest
+- Added a new modular `src/objects/spring-cove/` object family.
+- Added a rock wall and ridge behind the spring waterfall.
+- Added left/right rock formations and foreground rocks.
+- Added large, medium and small tropical trees plus bushes.
+- Added spring ferns, broadleaf plants, ground cover, vines and moss.
+- Integrated the spring cove into `buildWaterfallZone()` so it stays aligned to the spring source.
+
+## Phase 3.2.8 — Waterfall & Jungle Environment Enhancement
+- Added a subdivided, naturally swaying water-curtain geometry for the main and side waterfalls.
+- Rebuilt waterfall mist as lower, middle and upper animated layers.
+- Added multiple expanding foam rings and animated foam flecks at the impact pool.
+- Aligned impact foam and mist to the lower pool's actual surface height.
+- Added independent upper spring-pool rim stones, moss caps and ripples.
+- Added a medium-height understory tree layer to fill gaps in the waterfall forest.
+- Added `tests/waterfall-enhancement.test.mjs` and documented all new modules.
+
+## Phase 3.2.12 — Tree Structure & Foliage Realism
+
+- Replaced detached/random canopy leaf placement with leaf clusters generated at terminal twig endpoints.
+- Added an explicit `TreeRootSystem` parent, a curved tapered trunk, tapered primary/secondary branches and narrow terminal twigs.
+- Added independent wind pivots for primary branches, secondary branches and leaf clusters.
+- Split broadleaf, riverside, birch, fruit and pine trees into editable species modules.
+- Migrated main-world groves and shared waterfall/Spring Cove tropical trees to the modular tree builder.
+- Added taper and branch/leaf hierarchy regression tests.
+- Validation: JavaScript syntax and local import-path checks passed; npm runtime tests/build remain pending because dependency installation timed out in the build environment.
+
+## Phase 3.2.14 — Advanced Botanical Tree Realism
+- Added species-specific botanical morphology profiles for broadleaf, birch, pine, riverside and fruit trees.
+- Added explicit terminal twig attachment nodes and twig-local foliage placement.
+- Refined pointed leaf blades, per-leaf tint variation and canopy distribution.
+- Added subtle trunk sway and more distinct hierarchical wind response.
+- Increased desktop trunk geometry detail while preserving lower-cost mobile geometry.
+
+## 2026-12-15 — Phase 3.2.15 Performance Recovery (in progress)
+
+- Batched procedural tree branch, foliage and fruit geometry to reduce per-tree render meshes.
+- Reduced leaf geometry vertex detail and moved leaf buffers to pre-sized typed arrays.
+- Limited tree wind animation to compact canopy/leaf rigs and throttled it to 24 Hz.
+- Added shared progressive construction queue for main grove, waterfall forest and Spring Cove trees.
+- Added capability-based initial graphics profiles and FPS-hysteresis adaptive pixel ratio/shadow control.
+- Added runtime performance diagnostics and hidden-tab render/build pause.
+- Added `LEMONVERSE_PROJECT_RULES.md` and `PROJECT_STATE.md` for reliable future ZIP handovers.
+- Static syntax/import checks and performance-controller unit test pass. Full Three.js tests, production build and browser profiling remain pending because dependencies were unavailable in the build environment.

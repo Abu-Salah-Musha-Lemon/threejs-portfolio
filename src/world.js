@@ -8,13 +8,16 @@ import { zones, settings } from './content.js';
 import { lamps } from './lamps.js';
 import { buildNature } from './nature.js';
 import { createAtmosphere } from './atmosphere.js';
-import { resolve, avoid } from './collision.js';
+import { resolve, avoid, getCollisionQueryHeight } from './collision.js';
 import { createHero, animateHero } from './hero.js';
 import { buildTerrain, groundHeight, terrainBlocked, TOWER_SITES } from './terrain.js';
 import { buildAnimals } from './animals.js';
 import { buildPond } from './pond.js';
-import { shouldTriggerWaterEntry } from './water/PondInteraction.js';
+import { shouldTriggerWaterEntry, waterEntrySubmergeOffset } from './water/PondInteraction.js';
 import { createWeather } from './weather.js';
+import { detectGraphicsProfile } from './performance/GraphicsProfile.js';
+import { AdaptiveQualityController } from './performance/AdaptiveQualityController.js';
+import { updateProgressiveBuilds, getProgressiveBuildQueueStatus } from './performance/ProgressiveBuildScheduler.js';
 const colliders = [];
 const REDUCED_MOTION = typeof matchMedia==='function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -288,13 +291,17 @@ export function createWorld(container,{onStationClick=()=>{}}={}){
   const scene=new THREE.Scene();scene.background=new THREE.Color(0x0b1220);scene.fog=new THREE.FogExp2(0x0b1220,.0084);
   const camera=new THREE.PerspectiveCamera(44,1,.1,700);
   camera.position.set(4,36,48);camera.lookAt(1,0,0);
-  const renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:'high-performance'});
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.6));renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+  const preliminaryProfile=detectGraphicsProfile(null);
+  const renderer=new THREE.WebGLRenderer({antialias:preliminaryProfile.tier!=='low',alpha:false,powerPreference:'high-performance'});
+  const graphicsProfile=detectGraphicsProfile(renderer);
+  const mobile=window.innerWidth<800||graphicsProfile.treeMobile;
+  const qualityController=new AdaptiveQualityController(renderer,container,graphicsProfile);
+  renderer.shadowMap.type=THREE.PCFSoftShadowMap;
   renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.24;
   renderer.domElement.style.cssText='display:block;width:100%;height:100%';renderer.domElement.setAttribute('aria-hidden','true');container.appendChild(renderer.domElement);
   const ambient=new THREE.HemisphereLight(0xc2e2ef,0x152635,2.1);scene.add(ambient);
-  const sun=new THREE.DirectionalLight(0xffe8c1,3.3);sun.position.set(-26,39,18);sun.castShadow=true;
-  sun.shadow.mapSize.set(window.innerWidth<800?1024:2048,window.innerWidth<800?1024:2048);
+  const sun=new THREE.DirectionalLight(0xffe8c1,3.3);sun.position.set(-26,39,18);sun.castShadow=graphicsProfile.shadows;
+  sun.shadow.mapSize.set(graphicsProfile.shadowMapSize,graphicsProfile.shadowMapSize);
   Object.assign(sun.shadow.camera,{left:-41,right:41,top:42,bottom:-42,near:2,far:145});sun.shadow.bias=-.0003;sun.shadow.normalBias=.038;scene.add(sun);
   const rimLight=new THREE.DirectionalLight(0x6fc7e7,1.05);rimLight.position.set(25,18,-27);scene.add(rimLight);
   const world=new THREE.Group();scene.add(world);const island=createIsland(world);
@@ -316,7 +323,6 @@ export function createWorld(container,{onStationClick=()=>{}}={}){
     stationObjects.push({aura,sign,index:i,beacon});
   });
   scenery(world);
-  const mobile=window.innerWidth<800;
   const isFree=(x,z,m=0)=>{
     if(Math.hypot(x,z-1)<10.2+m)return false;
     for(const zn of zones){
@@ -341,7 +347,9 @@ export function createWorld(container,{onStationClick=()=>{}}={}){
   let playing=false,zoom=1,stuck=0,autopilot=null,disposed=false,clickEnabled=true,pointerDown=null;
   let skipRender=false,mode='overview',y=0,vy=0,grounded=true,jumpBuf=0,baseFov=44;
   let waterRecoveryTimer=0,waterEntryCooldown=0;
-  const WATER_RECOVERY_DURATION=.68;
+  const WATER_RECOVERY_DURATION=1.35;
+  const WATER_SUBMERGE_DEPTH=3.45;
+  const WATER_SINK_FRACTION=.32;
   const lastSafePosition=new V3(player.pivot.position.x,0,player.pivot.position.z);
   const look={yaw:0,pitch:0};const wdir=new THREE.Vector2();
   function pointerDownFn(e){pointerDown={x:e.clientX,y:e.clientY};}
@@ -353,13 +361,13 @@ export function createWorld(container,{onStationClick=()=>{}}={}){
     if(hit)onStationClick(hit.object.userData.zoneId);
   }
   renderer.domElement.addEventListener('pointerdown',pointerDownFn);renderer.domElement.addEventListener('pointerup',pointerUpFn);
-  function resize(){const w=container.clientWidth||window.innerWidth,h=container.clientHeight||window.innerHeight;camera.aspect=w/h;baseFov=w<600?55:w<1000?48:44;if(mode==='overview')camera.fov=baseFov;camera.updateProjectionMatrix();renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,w<700?1.15:1.6));renderer.setSize(w,h,false);}
+  function resize(){const w=container.clientWidth||window.innerWidth,h=container.clientHeight||window.innerHeight;camera.aspect=w/h;baseFov=w<600?55:w<1000?48:44;if(mode==='overview')camera.fov=baseFov;camera.updateProjectionMatrix();qualityController.resize(w,h);}
   window.addEventListener('resize',resize);resize();
   function wheel(e){if(!playing||!clickEnabled||mode==='first')return;zoom=clamp(zoom+Math.sign(e.deltaY)*.07,.75,1.39);}
   renderer.domElement.addEventListener('wheel',wheel,{passive:true});
   const BOUND=37,GRAV=27,JUMP_V=9.4;
   const bound=(x,z)=>{const d=Math.hypot(x,z);return d>BOUND?[x*BOUND/d,z*BOUND/d]:[x,z];};
-  function moveTo(x,z){let [bx,bz]=bound(x,z);const r=resolve(bx,bz,colliders,.46,y);[bx,bz]=bound(r.x,r.z);player.pivot.position.x=bx;player.pivot.position.z=bz;}
+  function moveTo(x,z,collisionY=y){let [bx,bz]=bound(x,z);const r=resolve(bx,bz,colliders,.46,collisionY);[bx,bz]=bound(r.x,r.z);player.pivot.position.x=bx;player.pivot.position.z=bz;}
   function getPosition(){return player.pivot.position;}
   function distanceToZone(id){const z=zones.find(s=>s.id===id);return z?Math.hypot(player.pivot.position.x-z.x,player.pivot.position.z-z.z):Infinity;}
   function closestZone(){let zone=null,distance=Infinity;for(const z of zones){const d=distanceToZone(z.id);if(d<distance){zone=z;distance=d;}}return {zone,distance};}
@@ -391,7 +399,8 @@ export function createWorld(container,{onStationClick=()=>{}}={}){
     if(waterRecoveryTimer>0){
       waterRecoveryTimer=Math.max(0,waterRecoveryTimer-d);
       const recoveryT=1-waterRecoveryTimer/WATER_RECOVERY_DURATION;
-      y=-.045-Math.sin(Math.PI*clamp(recoveryT,0,1))*.085;
+      // Sink the full character below the water surface, hold briefly, then recover to shore.
+      y=waterEntrySubmergeOffset(recoveryT,WATER_SUBMERGE_DEPTH,WATER_SINK_FRACTION);
       player.pivot.position.y=y;grounded=false;vy=-.25;jumpBuf=0;
       if(waterRecoveryTimer<=0){
         moveTo(lastSafePosition.x,lastSafePosition.z);
@@ -402,7 +411,9 @@ export function createWorld(container,{onStationClick=()=>{}}={}){
     weather.update(d,time,player.pivot.position,camera,on<.55);
     const gust=weather.gust();
     const weatherState=weather.state();
-    lamps.update(Math.max(on,atmosphere.storm*.7),player.pivot.position,time);nature.update(time,on,gust);terrain.update(time,on,camera.position,scene.fog.color);
+    updateProgressiveBuilds(time,{hidden:document.hidden});
+    lamps.update(Math.max(on,atmosphere.storm*.7),player.pivot.position,time);nature.update(time,on,gust,camera.position,document.hidden);terrain.update(time,on,camera.position,scene.fog.color,gust);
+    if(!document.hidden&&qualityController.update(dt))sun.castShadow=qualityController.shadowsEnabled;
     animals.update(time,d,on,player.pivot.position);
     headlamp.intensity=lerp(headlamp.intensity,5*on,Math.min(1,d*4));
     if(!REDUCED_MOTION)animated.forEach(a=>a.tick(time,d));
@@ -426,7 +437,10 @@ export function createWorld(container,{onStationClick=()=>{}}={}){
       if(jumpBuf>0&&grounded){vy=JUMP_V;grounded=false;jumpBuf=0;}
       if(moving){
         const speed=sprint?11:7.1,bx=player.pivot.position.x,bz=player.pivot.position.z;
-        moveTo(bx+wdir.x*speed*d,bz+wdir.y*speed*d);
+        // Keep water barriers passable for the entire airborne arc, not just ascent.
+        // Otherwise the player is pushed back toward shore while descending.
+        const collisionY = getCollisionQueryHeight(y, grounded);
+        moveTo(bx+wdir.x*speed*d,bz+wdir.y*speed*d,collisionY);
         if(autopilot){stuck=Math.hypot(player.pivot.position.x-bx,player.pivot.position.z-bz)<speed*d*.25?stuck+d:0;if(stuck>.8){autopilot=null;stuck=0;}}
         if(mode!=='first'){let delta=Math.atan2(wdir.x,wdir.y)-player.body.rotation.y;while(delta>Math.PI)delta-=TAU;while(delta<-Math.PI)delta+=TAU;player.body.rotation.y+=delta*Math.min(1,d*14);}
       }
@@ -446,17 +460,18 @@ export function createWorld(container,{onStationClick=()=>{}}={}){
       pond.triggerSplash(playerX,playerZ,clamp(.35+landingImpactSpeed*.12,.55,1.35));
       waterRecoveryTimer=WATER_RECOVERY_DURATION;
       waterEntryCooldown=1.35;
-      grounded=false;vy=-.25;y=-.045;player.pivot.position.y=y;
+      grounded=false;vy=-.25;y=0;player.pivot.position.y=y;
     }
 
     const gy2=groundHeight(player.pivot.position.x,player.pivot.position.z);
-    player.shadow.position.y=(gy2-y)+.015;const sk=clamp(1-(y-gy2)*.22,.45,1);player.shadow.scale.set(sk,sk,1);
+    player.shadow.position.y=(gy2-y)+.015;player.shadow.visible=mode!=='first'&&waterRecoveryTimer<=0;const sk=clamp(1-(y-gy2)*.22,.45,1);player.shadow.scale.set(sk,sk,1);
     animateHero(player,{moving,sprint,air:!grounded,vy,time,dt:d});
     const hp=player.pivot.position;
     const fovT=mode==='first'?(window.innerWidth<700?78:72):mode==='chase'?(window.innerWidth<700?62:54):baseFov;
     if(Math.abs(camera.fov-fovT)>.05){camera.fov=lerp(camera.fov,fovT,Math.min(1,d*6));camera.updateProjectionMatrix();}
     if(playing&&mode==='first'){
-      camera.position.set(hp.x,hp.y+2.05+(moving&&grounded?Math.sin(time*11)*.035:0),hp.z);
+      const firstPersonCameraY = waterRecoveryTimer > 0 ? Math.max(hp.y + 2.05, .25) : hp.y + 2.05;
+      camera.position.set(hp.x,firstPersonCameraY+(moving&&grounded?Math.sin(time*11)*.035:0),hp.z);
       camera.rotation.order='YXZ';camera.rotation.set(look.pitch,look.yaw,0);cameraLook.copy(camera.position);
     }else if(playing&&mode==='chase'){
       const dist=(window.innerWidth<700?6.4:7.6)*clamp(zoom,.8,1.3),e=clamp(.3-look.pitch,.03,1.25);
@@ -477,8 +492,8 @@ export function createWorld(container,{onStationClick=()=>{}}={}){
       inWater:pond.isInsideWater(hp.x,hp.z),
       speed:recoveringAtFrameStart?0:playerSpeed,
     });
-    if(!skipRender)renderer.render(scene,camera);return {arrived};
+    if(!skipRender&&!document.hidden)renderer.render(scene,camera);return {arrived};
   }
-  function dispose(){disposed=true;pond.dispose?.();window.removeEventListener('resize',resize);renderer.domElement.removeEventListener('pointerdown',pointerDownFn);renderer.domElement.removeEventListener('pointerup',pointerUpFn);renderer.domElement.removeEventListener('wheel',wheel);const geos=new Set(),materials=new Set(),textures=new Set();scene.traverse(o=>{if(o.geometry)geos.add(o.geometry);if(o.material)(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>materials.add(m));});roundedCache.forEach(g=>geos.add(g));materials.forEach(m=>{if(m.map)textures.add(m.map);m.dispose();});textures.forEach(t=>t.dispose());geos.forEach(g=>g.dispose());glowTexture.dispose();renderer.dispose();renderer.domElement.remove();}
-  return {tick,getPosition,distanceToZone,closestZone,warpTo,goTo,setPlaying,setClickEnabled,toggleDaylight,setDaylight,isDaylight,setWeather,cycleWeather:()=>weather.cycle(),getWeather:()=>weather.get(),weatherLabel:()=>weather.label(),setCameraMode,cycleCameraMode,getCameraMode:()=>mode,addLook,jump,isAirborne:()=>!grounded,canvas:renderer.domElement,dispose,renderer,debug:{scene,weather,water:pond.waterSimulation,waterReflection:pond.reflection,waterStatus:()=>({simulation:pond.waterSimulation.getDiagnostics(),reflection:pond.reflection.getDiagnostics()}),colliders,lampCount:()=>lamps.count(),trees:nature.treeCount,groves:nature.groveCount,animals:animals.counts,teleport:(x,z)=>{y=0;vy=0;grounded=true;waterRecoveryTimer=0;waterEntryCooldown=0;player.pivot.position.set(x,0,z);if(!pond.isInsideWater(x,z))lastSafePosition.set(x,groundHeight(x,z),z);},moveTo,getY:()=>y,groundHeight,setLook:(yw,pt)=>{look.yaw=yw;look.pitch=pt;},fastForward:(sec,t0=0)=>{skipRender=true;for(let i=0;i<sec*20;i++)tick(.05,t0+i*.05,{x:0,y:0},false,false);skipRender=false;}}};
+  function dispose(){disposed=true;pond.dispose?.();scene.traverse(o=>o.userData?.cancelProgressiveBuilds?.());window.removeEventListener('resize',resize);renderer.domElement.removeEventListener('pointerdown',pointerDownFn);renderer.domElement.removeEventListener('pointerup',pointerUpFn);renderer.domElement.removeEventListener('wheel',wheel);const geos=new Set(),materials=new Set(),textures=new Set();scene.traverse(o=>{if(o.geometry)geos.add(o.geometry);if(o.material)(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>materials.add(m));});roundedCache.forEach(g=>geos.add(g));materials.forEach(m=>{if(m.map)textures.add(m.map);m.dispose();});textures.forEach(t=>t.dispose());geos.forEach(g=>g.dispose());glowTexture.dispose();renderer.dispose();renderer.domElement.remove();}
+  return {tick,getPosition,distanceToZone,closestZone,warpTo,goTo,setPlaying,setClickEnabled,toggleDaylight,setDaylight,isDaylight,setWeather,cycleWeather:()=>weather.cycle(),getWeather:()=>weather.get(),weatherLabel:()=>weather.label(),setCameraMode,cycleCameraMode,getCameraMode:()=>mode,addLook,jump,isAirborne:()=>!grounded,canvas:renderer.domElement,dispose,renderer,debug:{scene,weather,water:pond.waterSimulation,waterReflection:pond.reflection,waterStatus:()=>({simulation:pond.waterSimulation.getDiagnostics(),reflection:pond.reflection.getDiagnostics()}),performance:()=>({quality:qualityController.getStatus(),calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,trees:{planned:nature.treeCount,built:nature.builtTreeCount,pending:nature.pendingTreeCount},progressiveBuildQueue:getProgressiveBuildQueueStatus()}),colliders,lampCount:()=>lamps.count(),trees:nature.treeCount,groves:nature.groveCount,animals:animals.counts,teleport:(x,z)=>{y=0;vy=0;grounded=true;waterRecoveryTimer=0;waterEntryCooldown=0;player.pivot.position.set(x,0,z);if(!pond.isInsideWater(x,z))lastSafePosition.set(x,groundHeight(x,z),z);},moveTo,getY:()=>y,groundHeight,setLook:(yw,pt)=>{look.yaw=yw;look.pitch=pt;},fastForward:(sec,t0=0)=>{skipRender=true;for(let i=0;i<sec*20;i++)tick(.05,t0+i*.05,{x:0,y:0},false,false);skipRender=false;}}};
 }
