@@ -39,18 +39,22 @@ for (const [name, build] of [
   assert.ok(tree.userData.structure.primaryBranches > 0, `${name} has primary branches`);
   assert.ok(tree.userData.structure.secondaryBranches > 0, `${name} has secondary branches`);
   assert.ok(tree.userData.structure.twigs > 0, `${name} has twigs`);
+  assert.equal(tree.userData.structure.twigAttachmentNodes, tree.userData.structure.twigs, `${name} has an explicit attachment node for each twig`);
   assert.ok(tree.userData.structure.leafClusters > 0, `${name} has leaf clusters`);
-  assert.ok(tree.userData.structure.leaves >= tree.userData.structure.leafClusters * 7, `${name} has enough individual leaves to form visible foliage`);
+  assert.ok(tree.userData.structure.leaves >= tree.userData.structure.leafClusters * 5, `${name} has enough individual leaves to form visible foliage`);
   assert.equal(tree.userData.structure.leavesAttachedToTwigs, true, `${name} leaf clusters are attached to twig tips`);
+  assert.ok(tree.userData.renderBatches <= 5, `${name} uses no more than five render meshes for its trunk, roots, branches, foliage and fruit`);
   let leafMeshes = 0;
   let branchPivots = 0;
   tree.traverse((node) => {
-    if (node.name === 'AttachedLeafClusters') leafMeshes++;
+    if (node.name === 'TreeBatchedFoliage') leafMeshes++;
+    if (node.name === 'TreeBatchedBranches') assert.equal(node.userData.curvedTaper, true, `${name} merged branch geometry retains taper metadata`);
+    if (node.name.startsWith('TwigAttachment_')) assert.ok(node.getObjectByName('TwigTerminalLeafAnchor'), `${name} twig has a terminal leaf anchor`);
     if (node.name === 'PrimaryBranch_CurvedTapered' || node.name === 'SecondaryAndTwigBranches_CurvedTapered') assert.equal(node.userData.curvedTaper, true, `${name} branch mesh is marked as curved tapered geometry`);
     if (node.userData?.windNode) branchPivots++;
   });
   assert.ok(leafMeshes > 0, `${name} has attached leaf geometry`);
-  assert.ok(branchPivots > 0, `${name} has animated branch pivots`);
+  assert.ok(branchPivots >= 2, `${name} has compact canopy and leaf wind rigs`);
   if (name === 'fruit') assert.ok(tree.userData.structure.fruits > 0, 'fruit meshes are attached to twig tips');
   if (name === 'pine') {
     assert.ok(tree.userData.structure.primaryBranches >= 16, 'pine uses multiple branch tiers');

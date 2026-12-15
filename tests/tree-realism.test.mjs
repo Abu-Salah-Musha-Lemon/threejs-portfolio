@@ -12,15 +12,17 @@ assert.equal(tree.userData.structure.trunkTopToBaseRatio, 0.25, 'trunk top diame
 assert.ok(tree.userData.structure.primaryBranches >= 6, 'tree has primary branches connected to trunk');
 assert.ok(tree.userData.structure.secondaryBranches >= 12, 'primary branches carry secondary branches');
 assert.ok(tree.userData.structure.twigs >= 24, 'secondary branches carry terminal twigs');
+assert.equal(tree.userData.structure.twigAttachmentNodes, tree.userData.structure.twigs, 'each terminal twig has a transform attachment node');
 assert.ok(tree.userData.structure.leafClusters > 0, 'tree has leaf clusters');
 assert.equal(tree.userData.structure.leavesAttachedToTwigs, true, 'leaf clusters are attached to twig endpoints');
-assert.ok(tree.userData.windNodes >= 10, 'primary and secondary branches have independent wind pivots');
+assert.equal(tree.userData.windNodes, 2, 'batched tree uses only canopy and leaf wind pivots');
+assert.ok(tree.userData.renderBatches <= 5, 'tree render geometry is batched into at most five meshes');
 
 let leafMeshes = 0;
 let primaryBranches = 0;
 let secondaryBranches = 0;
 tree.traverse((node) => {
-  if (node.name === 'AttachedLeafClusters') leafMeshes++;
+  if (node.name === 'TreeBatchedFoliage') leafMeshes++;
   if (node.name.startsWith('PrimaryBranch_')) primaryBranches++;
   if (node.name.startsWith('SecondaryBranch_')) secondaryBranches++;
 });
@@ -28,9 +30,10 @@ assert.ok(leafMeshes > 0, 'individual leaf geometry is grouped beneath twig atta
 assert.ok(primaryBranches > 0 && secondaryBranches > 0, 'branch parent-child hierarchy exists in the scene graph');
 const secondaryNode = tree.getObjectByName('SecondaryBranch_1_1_1');
 assert.ok(secondaryNode?.parent?.name.startsWith('PrimaryBranch_'), 'secondary branch is a child of its primary branch');
-const attachedLeaves = tree.getObjectByName('AttachedLeafClusters');
-assert.equal(attachedLeaves?.parent?.name, 'LeafClusterWindRig', 'leaf cluster is under its twig/leaf wind rig');
-assert.ok(attachedLeaves?.parent?.parent?.name.startsWith('SecondaryBranch_'), 'leaf cluster follows its secondary branch and terminal twigs');
+const attachedLeaves = tree.getObjectByName('TreeBatchedFoliage');
+assert.equal(attachedLeaves?.parent?.name, 'TreeLeafFlutterRig', 'batched leaves are grouped beneath the leaf flutter rig');
+assert.equal(attachedLeaves?.parent?.parent?.name, 'TreeCanopyWindRig', 'leaf flutter rig follows the canopy wind rig');
+assert.ok(tree.getObjectByName('TwigTerminalLeafAnchor'), 'logical twig attachment anchors remain editable after render batching');
 
 const windNodes = [];
 tree.traverse((node) => {

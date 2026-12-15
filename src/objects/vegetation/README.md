@@ -6,26 +6,32 @@
 Tree
 └── TreeRootSystem
     ├── ButtressRootSystem
-    └── TreeTrunk_Tapered
-        └── PrimaryBranch_* (wind pivot)
+    └── TreeTrunk_Tapered (subtle trunk sway)
+        └── PrimaryBranch_* (primary wind pivot)
             ├── PrimaryBranch_CurvedTapered
             ├── PrimaryBoughNeedleRig (pine only)
-            └── SecondaryBranch_* (wind pivot)
+            └── SecondaryBranch_* (secondary wind pivot)
                 ├── SecondaryAndTwigBranches_CurvedTapered
-                ├── LeafClusterWindRig (wind pivot)
+                ├── TwigAttachment_*
+                │   └── TwigTerminalLeafAnchor
+                ├── LeafClusterWindRig
                 │   └── AttachedLeafClusters
                 └── BranchAttachedFruit (fruit trees only)
 ```
 
+Primary, secondary and terminal twig segments use curved centre-lines and continuous taper. Twig attachment groups are placed on the curved secondary-branch centre-line; their bark geometry is merged into the parent secondary mesh to keep draw calls under control. Foliage clusters are generated from each twig's local transform, distributed along the twig rather than scattered across the canopy, then merged per secondary branch. The visible leaves therefore stay at their supporting twig positions while the secondary branch and leaf rig inherit hierarchical wind movement.
 
-Leaves are generated at terminal twig endpoints. They are not scattered independently through the canopy. Primary, secondary and twig segments use curved centre-lines and continuous taper; child branch pivots are placed on the curved parent centre-line. Branches are parented to their supporting pivots, so wind motion propagates through the tree hierarchy. Pine needle tufts are also distributed along each main bough to avoid exposed bare branch scaffolds.
+Species morphology is controlled independently in `core/TreeSpeciesProfiles.js`. Broadleaf and fruit trees form rounded crowns, birch uses a lighter upright crown with narrow leaves, riverside trees use softer drooping branch tips, and pine uses descending whorls with needle clusters along the main boughs and terminal twigs.
+
+The shared taper rules are radius ratios (diameters use the same ratio). A base trunk diameter of 2 units results in a top diameter of 0.5 units. Primary, secondary and twig branches taper further toward their tips.
 
 ## Geometry modules
 
 - `core/TreeTaper.js` — curved tapered trunk/branch geometry and shared radius ratios.
 - `core/TreeSkeleton.js` — root, trunk, primary, secondary and twig hierarchy.
-- `core/TreeWindController.js` — layered wind animation.
-- `leaves/LeafClusterBuilder.js` — broad, narrow and needle leaf blades plus dense cluster geometry.
+- `core/TreeWindController.js` — hierarchical trunk, branch and foliage wind animation.
+- `core/TreeSpeciesProfiles.js` — per-species crown, branch and foliage morphology.
+- `leaves/LeafClusterBuilder.js` — pointed broad, narrow and needle leaf blades plus varied cluster geometry.
 - `trees/BroadleafTree.js` — broadleaf tree.
 - `trees/RiversideTree.js` — narrow-leaf riverside tree.
 - `trees/BirchTree.js` — pale-bark birch.

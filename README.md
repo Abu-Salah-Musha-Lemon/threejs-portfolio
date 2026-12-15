@@ -121,3 +121,11 @@ Design and implementation: LEMONVERSE interactive portfolio project. Professiona
 ## Latest environment work
 
 See `PHASE3.2.12-TREE-STRUCTURE-AND-FOLIAGE-REALISM.md` for the modular tree hierarchy, taper rules, wind controls and validation status.
+
+## AI continuity and project rules
+
+Before changing this project, read `LEMONVERSE_PROJECT_RULES.md` and `PROJECT_STATE.md`. These files define the permanent architecture, performance, visual, testing and handover rules, and record the latest verified phase status. When uploading this ZIP to a new AI conversation, ask the AI to read both files and inspect the current source before proposing or implementing changes.
+
+## Starting a new AI development session
+
+If you upload this ZIP to a new ChatGPT conversation, the AI should begin with `AI_START_HERE.md`, then read `LEMONVERSE_PROJECT_RULES.md` and `PROJECT_STATE.md` before inspecting or changing source code.

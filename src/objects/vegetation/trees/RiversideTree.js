@@ -6,9 +6,9 @@ export const RIVERSIDE_TREE_DEFAULTS = Object.freeze({
   canopyRadius: 2.25,
   trunkRadius: 0.23,
   primaryCount: 6,
-  secondaryPerPrimary: 4,
+  secondaryPerPrimary: 3,
   twigsPerSecondary: 3,
-  leafCount: 12,
+  leafCount: 9,
   leafLength: 0.62,
   leafWidth: 0.075,
 });

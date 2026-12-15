@@ -4,6 +4,7 @@ import { getGlowTexture } from './lamps.js';
 import { FOREST } from './terrain.js';
 import { tuftGeometry, windMaterial, fernGeometry, flowerGeometry, mushroomGeometry, canvasTex } from './plants.js';
 import { createTreeForSpecies } from './objects/vegetation/trees/TreeFactory.js';
+import { enqueueProgressiveBuild, cancelProgressiveBuilds } from './performance/ProgressiveBuildScheduler.js';
 
 const TAU = Math.PI * 2;
 const GROUND = -.12;
@@ -98,6 +99,10 @@ export function buildNature(parent, { isFree, colliders, mobile = false, reduced
 
   const group = new THREE.Group(); parent.add(group);
   const trees = [], placed = [], shadows = !mobile;
+  const treeWorldPosition = new THREE.Vector3();
+  let treesPlanned = 0;
+  let lastWindCullTime = -Infinity;
+  let windActiveTrees = [];
   const pickSpecies = () => { const v = rnd(); return v < .36 ? 'pine' : v < .6 ? 'oak' : v < .82 ? 'birch' : 'lemon'; };
   const free = (x, z, gap) => isFree(x, z, 1) && placed.every(p => Math.hypot(p.x - x, p.z - z) >= gap);
 
@@ -113,7 +118,7 @@ export function buildNature(parent, { isFree, colliders, mobile = false, reduced
     }[kind] || [0.22, 0.30];
     const pick = (range) => range[0] + rnd() * (range[1] - range[0]);
     const trunkRadius = pick(trunkRange);
-    const g = createTreeForSpecies(kind, {
+    const options = {
       height: pick(heightRange) * (tall ? 1.08 : 1),
       canopyRadius: pick(radiusRange) * (tall ? 1.08 : 1),
       trunkRadius,
@@ -122,26 +127,32 @@ export function buildNature(parent, { isFree, colliders, mobile = false, reduced
       leafMaterial: leafMaterials[kind],
       fruitMaterial: fruitMat,
       mobile,
-      primaryCount: kind === 'pine' ? (mobile ? 8 : 10) : (mobile ? 5 : 7),
-      secondaryPerPrimary: mobile ? 2 : 3,
+      // Keep botanical silhouette while limiting procedural branch and leaf work.
+      primaryCount: kind === 'pine' ? (mobile ? 4 : 6) : (mobile ? 4 : 6),
+      secondaryPerPrimary: mobile ? 1 : 2,
       twigsPerSecondary: mobile ? 1 : 2,
-      branchTiers: mobile ? 4 : 5,
-    });
-    g.position.set(x, GROUND, z);
-    g.rotation.y = rnd() * TAU;
-    g.scale.set(s * (tall ? .92 : 1), s * (tall ? 1.1 : 1), s * (tall ? .92 : 1));
-    g.traverse((object) => {
-      if (object.isMesh) {
-        object.castShadow = shadows;
-        object.receiveShadow = true;
-      }
-    });
-    group.add(g);
-    trees.push(g);
+      branchTiers: mobile ? 3 : 4,
+      leafCount: mobile ? 6 : 8,
+    };
+    const descriptor = { kind, x, z, s, tall, trunkRadius, options };
+    treesPlanned++;
     placed.push({ x, z });
     const colliderHalf = Math.max(0.28, trunkRadius * 1.55 * s);
     colliders.push({ t: 'b', x, z, hw: colliderHalf, hd: colliderHalf, rot: 0 });
-    return g;
+    enqueueProgressiveBuild(group, () => {
+      const g = createTreeForSpecies(descriptor.kind, descriptor.options);
+      g.position.set(descriptor.x, GROUND, descriptor.z);
+      g.rotation.y = rnd() * TAU;
+      g.scale.set(descriptor.s * (descriptor.tall ? .92 : 1), descriptor.s * (descriptor.tall ? 1.1 : 1), descriptor.s * (descriptor.tall ? .92 : 1));
+      g.traverse((object) => {
+        if (!object.isMesh) return;
+        const foliage = object.name.includes('Foliage');
+        object.castShadow = shadows && !foliage;
+        object.receiveShadow = !foliage;
+      });
+      group.add(g);
+      trees.push(g);
+    });
   }
 
   centers.forEach(c => {
@@ -223,19 +234,28 @@ export function buildNature(parent, { isFree, colliders, mobile = false, reduced
   const flyMat = new THREE.PointsMaterial({ map: getGlowTexture(), color: 0xd9ff7a, size: .55, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
   const flies = new THREE.Points(flyGeo, flyMat); flies.frustumCulled = false; group.add(flies);
 
-  function update(time, on, gust = 0) {
+  function update(time, on, gust = 0, cameraPosition = null, pageHidden = false) {
+    if (pageHidden) return;
     wind.userData.setTime(reduced ? 0 : time);
     shaftMat.opacity = (1 - on) * (.16 + (reduced ? 0 : Math.sin(time * .4) * .03));
     flyMat.opacity = on * .9;
+
     if (reduced) {
       for (const tree of trees) tree.userData.updateWind?.(time, 0, true);
       for (let i = 0; i < flyCount; i++) { const b = flyBase[i]; flyPos.set([b.x, b.y, b.z], i * 3); }
       flyGeo.attributes.position.needsUpdate = true;
       return;
     }
-    // Animate each branch pivot. Leaf clusters inherit the motion of their
-    // parent twig instead of floating independently around the canopy.
-    for (const tree of trees) tree.userData.updateWind?.(time, gust, false);
+
+    // Distant trees keep their static pose; nearby trees use a 24 Hz wind rig.
+    const maxWindDistanceSq = 52 * 52;
+    if (time - lastWindCullTime >= 0.25) {
+      windActiveTrees = cameraPosition
+        ? trees.filter((tree) => tree.getWorldPosition(treeWorldPosition).distanceToSquared(cameraPosition) <= maxWindDistanceSq)
+        : trees.slice();
+      lastWindCullTime = time;
+    }
+    for (const tree of windActiveTrees) tree.userData.updateWind?.(time, gust, false);
     if (on > .02) {
       for (let i = 0; i < flyCount; i++) {
         const b = flyBase[i];
@@ -244,5 +264,6 @@ export function buildNature(parent, { isFree, colliders, mobile = false, reduced
       flyGeo.attributes.position.needsUpdate = true;
     }
   }
-  return { update, plantTree, treeCount: trees.length, groveCount: centers.length, anchors: centers.filter(c => !c.forest), forest: FOREST };
+  group.userData.cancelProgressiveBuilds = () => cancelProgressiveBuilds(group);
+  return { update, plantTree, treeCount: treesPlanned, get builtTreeCount() { return trees.length; }, get pendingTreeCount() { return group.userData.pendingBuildCount || 0; }, groveCount: centers.length, anchors: centers.filter(c => !c.forest), forest: FOREST };
 }

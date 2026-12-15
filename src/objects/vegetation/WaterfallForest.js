@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createTropicalCanopyTree } from './TropicalCanopyTree.js';
+import { enqueueProgressiveBuild, cancelProgressiveBuilds } from '../../performance/ProgressiveBuildScheduler.js';
 
 /**
  * Tree positions are authored in waterfall-local coordinates:
@@ -38,26 +39,21 @@ export function createWaterfallForest({ parent, lip, outward, side, colliders = 
   const visibleTrees = mobile ? resolved.slice(0, 8) : resolved;
   const animatedTrees = [];
   visibleTrees.forEach((item, index) => {
-    const tree = createTropicalCanopyTree({
-      height: item.height,
-      canopyRadius: item.radius,
-      trunkRadius: 0.28,
-      canopyLayers: mobile ? 9 : 14,
-      seed: item.seed,
-      mobile,
-    });
-    tree.name = `WaterfallForestTree_${index + 1}`;
-    tree.position.set(item.x, 0, item.z);
-    tree.scale.setScalar(item.scale);
-    tree.rotation.y = index * 0.63;
-    group.add(tree);
-    animatedTrees.push(tree);
     colliders.push({ t: 'c', x: item.x, z: item.z, r: 0.58 * item.scale });
+    enqueueProgressiveBuild(group, () => {
+      const tree = createTropicalCanopyTree({ height: item.height, canopyRadius: item.radius, trunkRadius: 0.28, canopyLayers: mobile ? 7 : 10, seed: item.seed, mobile });
+      tree.name = `WaterfallForestTree_${index + 1}`;
+      tree.position.set(item.x, 0, item.z);
+      tree.scale.setScalar(item.scale);
+      tree.rotation.y = index * 0.63;
+      group.add(tree);
+      animatedTrees.push(tree);
+    }, { priority: 2 });
   });
-
   group.userData.update = (time, wind = 0.35, reduced = false) => {
     animatedTrees.forEach((tree) => tree.userData.updateWind?.(time, wind, reduced));
   };
   group.userData.animatedTrees = animatedTrees;
+  group.userData.cancelProgressiveBuilds = () => cancelProgressiveBuilds(group);
   return group;
 }

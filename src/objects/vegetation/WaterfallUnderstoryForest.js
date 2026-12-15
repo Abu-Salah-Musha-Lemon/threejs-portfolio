@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createTropicalCanopyTree } from './TropicalCanopyTree.js';
+import { enqueueProgressiveBuild, cancelProgressiveBuilds } from '../../performance/ProgressiveBuildScheduler.js';
 
 export const WATERFALL_UNDERSTORY_LAYOUT = Object.freeze([
   { depth: 3.0, lateral: -9.5, height: 5.7, radius: 1.95, scale: 0.92, seed: 503 },
@@ -21,28 +22,24 @@ export function resolveWaterfallUnderstoryLayout(lip, outward, side, layout = WA
 export function createWaterfallUnderstoryForest({ parent, lip, outward, side, colliders = [], mobile = false, layout = WATERFALL_UNDERSTORY_LAYOUT } = {}) {
   const group = new THREE.Group(); group.name = 'WaterfallUnderstoryForest'; parent.add(group);
   const resolved = resolveWaterfallUnderstoryLayout(lip, outward, side, layout);
-  const visible = mobile ? resolved.slice(0, 5) : resolved;
+  const visibleTrees = mobile ? resolved.slice(0, 5) : resolved;
   const animatedTrees = [];
-  visible.forEach((item, index) => {
-    const tree = createTropicalCanopyTree({
-      height: item.height,
-      canopyRadius: item.radius,
-      trunkRadius: 0.19,
-      canopyLayers: mobile ? 7 : 10,
-      seed: item.seed,
-      mobile,
-    });
-    tree.name = `WaterfallUnderstoryTree_${index + 1}`;
-    tree.position.set(item.x, 0, item.z);
-    tree.scale.setScalar(item.scale);
-    tree.rotation.y = index * 0.81 + 0.2;
-    group.add(tree);
-    animatedTrees.push(tree);
+  visibleTrees.forEach((item, index) => {
     colliders.push({ t: 'c', x: item.x, z: item.z, r: 0.46 * item.scale });
+    enqueueProgressiveBuild(group, () => {
+      const tree = createTropicalCanopyTree({ height: item.height, canopyRadius: item.radius, trunkRadius: 0.19, canopyLayers: mobile ? 6 : 8, seed: item.seed, mobile });
+      tree.name = `WaterfallUnderstoryTree_${index + 1}`;
+      tree.position.set(item.x, 0, item.z);
+      tree.scale.setScalar(item.scale);
+      tree.rotation.y = index * 0.81 + 0.2;
+      group.add(tree);
+      animatedTrees.push(tree);
+    }, { priority: 1 });
   });
   group.userData.update = (time, wind = 0.35, reduced = false) => {
     animatedTrees.forEach((tree) => tree.userData.updateWind?.(time, wind, reduced));
   };
   group.userData.animatedTrees = animatedTrees;
+  group.userData.cancelProgressiveBuilds = () => cancelProgressiveBuilds(group);
   return group;
 }

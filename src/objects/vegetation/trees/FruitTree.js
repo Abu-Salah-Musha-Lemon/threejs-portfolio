@@ -6,7 +6,7 @@ export const FRUIT_TREE_DEFAULTS = Object.freeze({
   canopyRadius: 2.0,
   trunkRadius: 0.25,
   primaryCount: 6,
-  secondaryPerPrimary: 4,
+  secondaryPerPrimary: 3,
   twigsPerSecondary: 3,
   leafCount: 11,
   leafLength: 0.46,

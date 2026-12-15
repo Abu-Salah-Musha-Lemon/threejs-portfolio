@@ -6,9 +6,9 @@ export const BIRCH_TREE_DEFAULTS = Object.freeze({
   canopyRadius: 2.05,
   trunkRadius: 0.20,
   primaryCount: 6,
-  secondaryPerPrimary: 4,
+  secondaryPerPrimary: 3,
   twigsPerSecondary: 3,
-  leafCount: 12,
+  leafCount: 9,
   leafLength: 0.47,
   leafWidth: 0.075,
 });

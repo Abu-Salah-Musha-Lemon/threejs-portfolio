@@ -245,3 +245,21 @@ New palette. Update `:root` in `src/style.css` to change it.
 - Migrated main-world groves and shared waterfall/Spring Cove tropical trees to the modular tree builder.
 - Added taper and branch/leaf hierarchy regression tests.
 - Validation: JavaScript syntax and local import-path checks passed; npm runtime tests/build remain pending because dependency installation timed out in the build environment.
+
+## Phase 3.2.14 — Advanced Botanical Tree Realism
+- Added species-specific botanical morphology profiles for broadleaf, birch, pine, riverside and fruit trees.
+- Added explicit terminal twig attachment nodes and twig-local foliage placement.
+- Refined pointed leaf blades, per-leaf tint variation and canopy distribution.
+- Added subtle trunk sway and more distinct hierarchical wind response.
+- Increased desktop trunk geometry detail while preserving lower-cost mobile geometry.
+
+## 2026-12-15 — Phase 3.2.15 Performance Recovery (in progress)
+
+- Batched procedural tree branch, foliage and fruit geometry to reduce per-tree render meshes.
+- Reduced leaf geometry vertex detail and moved leaf buffers to pre-sized typed arrays.
+- Limited tree wind animation to compact canopy/leaf rigs and throttled it to 24 Hz.
+- Added shared progressive construction queue for main grove, waterfall forest and Spring Cove trees.
+- Added capability-based initial graphics profiles and FPS-hysteresis adaptive pixel ratio/shadow control.
+- Added runtime performance diagnostics and hidden-tab render/build pause.
+- Added `LEMONVERSE_PROJECT_RULES.md` and `PROJECT_STATE.md` for reliable future ZIP handovers.
+- Static syntax/import checks and performance-controller unit test pass. Full Three.js tests, production build and browser profiling remain pending because dependencies were unavailable in the build environment.

@@ -9,7 +9,7 @@ export const PINE_TREE_DEFAULTS = Object.freeze({
   secondaryPerPrimary: 3,
   twigsPerSecondary: 3,
   branchTiers: 6,
-  leafCount: 18,
+  leafCount: 10,
   leafLength: 0.42,
   leafWidth: 0.07,
 });

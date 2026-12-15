@@ -6,7 +6,7 @@ import * as THREE from 'three';
  */
 export const TREE_TAPER_RULES = Object.freeze({
   trunkTopRatio: 0.25,
-  primaryStartRatio: 0.30,
+  primaryStartRatio: 0.36,
   primaryEndRatio: 0.14,
   secondaryStartRatio: 0.62,
   secondaryEndRatio: 0.16,

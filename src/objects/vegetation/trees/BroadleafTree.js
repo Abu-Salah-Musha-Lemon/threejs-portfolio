@@ -6,9 +6,9 @@ export const BROADLEAF_TREE_DEFAULTS = Object.freeze({
   canopyRadius: 2.55,
   trunkRadius: 0.30,
   primaryCount: 7,
-  secondaryPerPrimary: 4,
+  secondaryPerPrimary: 3,
   twigsPerSecondary: 3,
-  leafCount: 12,
+  leafCount: 9,
   leafLength: 0.48,
   leafWidth: 0.13,
 });
