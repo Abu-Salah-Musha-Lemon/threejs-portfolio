@@ -3,5 +3,97 @@ dist/
 .DS_Store
 *.log
 .env.local
-.zip
+Archive & Compression File Extensions
+Common Archive Formats
 .rar
+.zip
+.7z
+.zipx
+.tar
+.cab
+.arj
+.ace
+.lzh
+.lha
+.jar
+.war
+.ear
+.apk
+.ipa
+.iso
+.img
+.dmg
+GZIP Formats
+.gz
+.gzip
+.tar.gz
+.tgz
+BZIP Formats
+.bz
+.bz2
+.bzip2
+.tar.bz2
+.tbz
+.tbz2
+XZ Formats
+.xz
+.txz
+.tar.xz
+LZMA Formats
+.lzma
+.tlz
+Unix Compression Formats
+.z
+.taz
+.tar.z
+Other Compression Formats
+.zst
+.zstd
+.lz
+.lzip
+.lzo
+.lzop
+.br
+.brotli
+.sz
+.szip
+.snappy
+Unix & Linux Archive Formats
+.cpio
+.pax
+.shar
+.tar
+Split Archive Formats
+.001
+.002
+.003
+.part1.rar
+.part2.rar
+.r00
+.r01
+.r02
+.rev
+Windows & System Image Formats
+.wim
+.esd
+.swm
+.vhd
+.vhdx
+.vmdk
+.vdi
+.qcow
+.qcow2
+Package Formats
+.deb
+.rpm
+.pkg
+.msi
+.nupkg
+.whl
+.crx
+Encoded Archive Formats
+.uue
+.uu
+.xxe
+.yenc
+.b64
